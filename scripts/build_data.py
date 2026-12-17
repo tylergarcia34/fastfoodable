@@ -34,7 +34,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "scripts"
 CACHE = ROOT / ".cache"
 OUT = ROOT / "data"
-UA = "fastfood-map-builder/1.0"
+UA = "fastfoodable-builder/1.0"
 
 ATP_HISTORY = "https://data.alltheplaces.xyz/runs/history.json"
 OVERPASS = "https://overpass-api.de/api/interpreter"

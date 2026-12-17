@@ -1,4 +1,4 @@
-/* Fast Food Map
+/* Fastfoodable
  * Each chain is one GeoJSON source + circle layer, loaded the first time it is
  * switched on. State (view + chains on) lives in the URL hash so any view can be shared.
  */

@@ -1,5 +1,5 @@
 {
-  "name": "fastfood-map-scripts",
+  "name": "fastfoodable-scripts",
   "private": true,
   "description": "Boundary files used by build_data.py to tag locations with country and state",
   "dependencies": {

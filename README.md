@@ -1,4 +1,6 @@
-# Fast Food Map
+# Fastfoodable
+
+**Live site: https://tylergarcia34.github.io/fastfoodable/**
 
 An interactive map of every location of America's 50 biggest fast food chains, worldwide.
 Toggle chains on and off to see where each one is, and isn't.
