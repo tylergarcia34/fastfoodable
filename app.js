@@ -12,6 +12,16 @@
   const FALLBACK_BG = { dark: "#0b0d12", light: "#eef0f3" };
   const US_BOUNDS = [[-124.8, 24.4], [-66.9, 49.4]];
   const DEFAULT_ON = ["mcdonalds", "chick-fil-a", "dunkin", "whataburger", "in-n-out", "culvers"];
+  // Swatches offered in each chain's card, picked to stay distinct on light and dark maps.
+  const PALETTE = [
+    "#E4002B", "#FF4D6D", "#F472B6", "#E879F9", "#A855F7", "#7C3AED", "#3B5BFF", "#2F8FEA",
+    "#00B5E2", "#14B8A6", "#00A862", "#65A30D", "#A3D900", "#FACC15", "#FFB000", "#FF7A00",
+    "#C2410C", "#8B5A2B", "#64748B", "#111827",
+  ];
+  const store = {
+    get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (_) { return d; } },
+    set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} },
+  };
   const fmt = new Intl.NumberFormat("en-US");
   const isPhone = () => window.matchMedia("(max-width: 720px)").matches;
 
@@ -30,9 +40,10 @@
     data: new Map(), // id -> {lon, lat, addr, fc}
     loading: new Map(), // id -> Promise
     on: [], // enabled ids, in draw order (last = top)
-    sort: "group",
+    sort: "count",
     query: "",
-    theme: localStorage.getItem("ffm-theme") || "dark",
+    theme: store.get("ffb-theme", "light"),
+    colors: store.get("ffb-colors", {}), // id -> color chosen by the visitor
     detail: null,
     hoverChain: null,
   };
@@ -61,7 +72,13 @@
 
   // ------------------------------------------------------------ map
   const initial = readHash();
-  if (state.theme === "light") document.body.classList.add("light");
+  const colorOf = (id) => state.colors[id] || state.chains.get(id).color;
+  function applyTheme() {
+    document.body.classList.toggle("light", state.theme === "light");
+    document.querySelector('meta[name="theme-color"]').content = state.theme === "light" ? "#ffffff" : "#0b0d12";
+    $("#theme-btn").title = state.theme === "light" ? "Switch to dark map" : "Switch to light map";
+  }
+  applyTheme();
 
   const map = new maplibregl.Map({
     container: "map",
@@ -76,7 +93,7 @@
   map.touchZoomRotate.disableRotation();
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
 
-  const panelPad = () => (isPhone() ? { top: 60, bottom: 110, left: 20, right: 20 } : { top: 40, bottom: 60, left: 360, right: 70 });
+  const panelPad = () => (isPhone() ? { top: 60, bottom: 110, left: 20, right: 20 } : { top: 40, bottom: 60, left: 40, right: 70 });
   function fitUS(animate = true) {
     map.fitBounds(US_BOUNDS, { padding: panelPad(), animate, duration: 900 });
   }
@@ -113,28 +130,27 @@
   const layerId = (id) => `chain-${id}`;
   function addLayer(id) {
     const d = state.data.get(id);
-    const c = state.chains.get(id);
     if (!d) return;
     // While a basemap style is swapping in, adding throws; the style.load handler adds it after.
     try {
       if (!map.getSource(layerId(id))) map.addSource(layerId(id), { type: "geojson", data: d.fc, buffer: 32, maxzoom: 14 });
-      if (!map.getLayer(layerId(id))) addCircleLayer(id, c);
+      if (!map.getLayer(layerId(id))) addCircleLayer(id);
     } catch (e) {
       /* style not ready */
     }
   }
-  function addCircleLayer(id, c) {
+  function addCircleLayer(id) {
     const light = state.theme === "light";
     map.addLayer({
       id: layerId(id),
       type: "circle",
       source: layerId(id),
       paint: {
-        "circle-color": c.color,
+        "circle-color": colorOf(id),
         "circle-radius": ["interpolate", ["linear"], ["zoom"], 1, 1.1, 3, 1.7, 5, 2.4, 8, 3.6, 11, 5, 15, 7.5],
-        "circle-stroke-color": light ? "rgba(20,22,30,0.7)" : "rgba(0,0,0,0.7)",
+        "circle-stroke-color": light ? "rgba(20,22,30,0.5)" : "rgba(0,0,0,0.7)",
         "circle-stroke-width": light
-          ? ["interpolate", ["linear"], ["zoom"], 1, 0.3, 8, 0.8, 13, 1.3]
+          ? ["interpolate", ["linear"], ["zoom"], 1, 0.2, 6, 0.35, 9, 0.7, 13, 1.1]
           : ["interpolate", ["linear"], ["zoom"], 3, 0, 7, 0.6, 13, 1.3],
         "circle-opacity": 0.92,
         "circle-stroke-opacity": 0.92,
@@ -224,7 +240,7 @@
 
   function chainRow(c) {
     const row = el("div", "chain");
-    row.style.setProperty("--c", c.color);
+    row.style.setProperty("--c", colorOf(c.id));
     row.dataset.id = c.id;
     const toggle = el("button", "toggle",
       `<span class="dot"></span><span class="name">${esc(c.name)}</span><span class="count">${fmt.format(c.total)}</span>`);
@@ -235,8 +251,8 @@
     });
     const more = el("button", "more",
       '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13V8M8 13V3M13 13V6"/></svg>');
-    more.title = `${c.name} stats`;
-    more.setAttribute("aria-label", `${c.name} stats`);
+    more.title = `${c.name}: stats and color`;
+    more.setAttribute("aria-label", `${c.name} stats and color`);
     more.addEventListener("click", () => openDetail(state.detail === c.id ? null : c.id));
     row.append(toggle, more);
     row.addEventListener("mouseenter", () => { state.hoverChain = c.id; applyHighlight(); });
@@ -333,25 +349,46 @@
     const states = Object.entries(c.byState).slice(0, 10);
     const countries = Object.entries(c.byCountry).filter(([k]) => k !== "Unknown").slice(0, 8);
     const date = new Date(c.source.date + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-    box.style.setProperty("--c", c.color);
+    const color = colorOf(id);
+    const custom = !!state.colors[id];
+    const swatches = [c.color, ...PALETTE.filter((x) => x.toLowerCase() !== c.color.toLowerCase())];
+    box.style.setProperty("--c", color);
     box.innerHTML = `
       <div class="d-head"><span class="dot"></span><h2>${esc(c.name)}</h2><button class="close" aria-label="Close">×</button></div>
+      <h3>Color ${custom ? '<button class="reset" data-act="reset">reset</button>' : ""}</h3>
+      <div class="swatches">
+        ${swatches.map((x, i) => `<button class="sw${x.toLowerCase() === color.toLowerCase() ? " on" : ""}" style="--s:${x}" data-color="${x}"
+          title="${i === 0 ? "Original color" : x}" aria-label="${i === 0 ? "Original color" : `Color ${x}`}"></button>`).join("")}
+        <label class="sw custom" title="Pick any color" aria-label="Pick any color"><input type="color" value="${color}"></label>
+      </div>
       <div class="stats">
         <div class="stat"><b>${fmt.format(c.total)}</b><span>locations</span></div>
         <div class="stat"><b>${fmt.format(c.us)}</b><span>in the US</span></div>
         <div class="stat"><b>${fmt.format(c.countries)}</b><span>${c.countries === 1 ? "country" : "countries"}</span></div>
       </div>
-      ${states.length ? `<h3>Most locations by state</h3>${bars(states, states[0][1], c.color)}` : ""}
-      ${countries.length > 1 ? `<h3>Most locations by country</h3>${bars(countries, countries[0][1], c.color)}` : ""}
+      ${states.length ? `<h3>Most locations by state</h3>${bars(states, states[0][1], color)}` : ""}
+      ${countries.length > 1 ? `<h3>Most locations by country</h3>${bars(countries, countries[0][1], color)}` : ""}
       <div class="actions"><button data-act="solo">Show only this</button><button data-act="fit">Zoom to it</button></div>
       <div class="src">Source: ${esc(c.source.name)}, ${date}. Counts are what the source lists, so they can trail the chain's official number.</div>`;
     box.hidden = false;
     box.querySelector(".close").addEventListener("click", () => openDetail(null));
+    for (const b of box.querySelectorAll("[data-color]")) b.addEventListener("click", () => setColor(id, b.dataset.color));
+    box.querySelector('input[type="color"]').addEventListener("change", (e) => setColor(id, e.target.value));
+    box.querySelector('[data-act="reset"]')?.addEventListener("click", () => setColor(id, null));
     box.querySelector('[data-act="solo"]').addEventListener("click", () => solo(id));
     box.querySelector('[data-act="fit"]').addEventListener("click", async () => {
       await setOn(id, true);
       fitChain(id);
     });
+  }
+  function setColor(id, color) {
+    const c = state.chains.get(id);
+    if (!color || color.toLowerCase() === c.color.toLowerCase()) delete state.colors[id];
+    else state.colors[id] = color;
+    store.set("ffb-colors", state.colors);
+    rows.get(id)?.style.setProperty("--c", colorOf(id));
+    if (map.getLayer(layerId(id))) map.setPaintProperty(layerId(id), "circle-color", colorOf(id));
+    if (state.detail === id) openDetail(id);
   }
   // Fit to where most of a chain is (1st–99th percentile), so a few far-flung stores don't zoom out to the world.
   function fitChain(id) {
@@ -436,7 +473,7 @@
       return;
     }
     const { c, addr } = label(hits[0]);
-    tip.innerHTML = `<div class="t-name" style="--c:${c.color}"><i></i>${esc(c.name)}</div><div class="t-addr">${esc(addr)}</div>${
+    tip.innerHTML = `<div class="t-name" style="--c:${colorOf(c.id)}"><i></i>${esc(c.name)}</div><div class="t-addr">${esc(addr)}</div>${
       hits.length > 1 ? `<div class="t-more">+${hits.length - 1} more nearby, click to see all</div>` : ""}`;
     tip.hidden = false;
     const x = e.originalEvent.clientX, y = e.originalEvent.clientY;
@@ -454,7 +491,7 @@
     const items = hits.map((h) => {
       const { c, addr, lon, lat } = label(h);
       const q = encodeURIComponent(`${c.name}, ${addr}`);
-      return `<div class="item"><div class="p-name" style="--c:${c.color}"><i></i>${esc(c.name)}</div>
+      return `<div class="item"><div class="p-name" style="--c:${colorOf(c.id)}"><i></i>${esc(c.name)}</div>
         <div class="p-addr">${esc(addr)}</div>
         <div class="p-links"><a href="https://www.google.com/maps/search/?api=1&query=${q}" target="_blank" rel="noopener">Google Maps</a>
         <a href="https://maps.apple.com/?q=${encodeURIComponent(c.name)}&ll=${lat},${lon}" target="_blank" rel="noopener">Apple Maps</a></div></div>`;
@@ -468,17 +505,21 @@
   });
 
   // ------------------------------------------------------------ buttons
-  $("#usa-btn").addEventListener("click", () => fitUS());
-  $("#world-btn").addEventListener("click", () => map.flyTo({ center: [-40, 25], zoom: isPhone() ? 0.6 : 1.4, duration: 1100 }));
   $("#theme-btn").addEventListener("click", () => {
     state.theme = state.theme === "dark" ? "light" : "dark";
-    localStorage.setItem("ffm-theme", state.theme);
-    document.body.classList.toggle("light", state.theme === "light");
+    store.set("ffb-theme", state.theme);
+    applyTheme();
     for (const id of state.on) removeLayer(id);
     loadStyle(state.theme);
   });
+  const about = $("#about");
+  const setAbout = (open) => { about.hidden = !open; if (open) $(".about-card").focus(); };
+  $("#info-btn").addEventListener("click", () => setAbout(about.hidden));
+  $("#about-close").addEventListener("click", () => setAbout(false));
+  about.addEventListener("click", (e) => { if (e.target === about) setAbout(false); });
   addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
+      if (!about.hidden) return setAbout(false);
       openDetail(null);
       if (popup) popup.remove();
     }
@@ -497,7 +538,16 @@
     const total = state.manifest.chains.reduce((s, c) => s + c.total, 0);
     $("#total-count").textContent = fmt.format(total);
     $("#chain-count").textContent = state.manifest.chains.length;
-    $("#built").textContent = `${new Date(state.manifest.built + "T12:00:00").toLocaleDateString("en-US", { month: "short", year: "numeric" })}`;
+    const built = new Date(state.manifest.built + "T12:00:00");
+    $("#built").textContent = built.toLocaleDateString("en-US", { month: "short", year: "numeric" });
+    const osm = state.manifest.chains.filter((c) => c.source.name === "OpenStreetMap").map((c) => c.name);
+    const fill = {
+      chains: String(state.manifest.chains.length),
+      total: fmt.format(total),
+      osm: osm.length ? `${osm.length === 1 ? "one chain" : `${osm.length} chains`}: ${new Intl.ListFormat("en", { type: "conjunction" }).format(osm)}` : "none right now",
+      built: built.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }),
+    };
+    for (const n of document.querySelectorAll("[data-fill]")) n.textContent = fill[n.dataset.fill];
     renderList();
     if (isPhone()) $("#panel").classList.add("collapsed");
     const start = (initial.on || DEFAULT_ON).filter((id) => state.chains.has(id));

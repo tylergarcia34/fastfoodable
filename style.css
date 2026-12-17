@@ -33,18 +33,17 @@ body.light {
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.4 var(--font); -webkit-font-smoothing: antialiased; }
 button { font: inherit; color: inherit; cursor: pointer; }
 a { color: inherit; }
-#map { position: fixed; inset: 0; }
+#map { position: fixed; inset: 0 0 0 320px; }
 
 /* ---------------------------------------------------------------- panel */
 .panel {
-  position: fixed; top: 12px; left: 12px; bottom: 12px; width: 320px; z-index: 2;
+  position: fixed; top: 0; left: 0; bottom: 0; width: 320px; z-index: 2;
   display: flex; flex-direction: column;
-  background: var(--panel); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-  border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow);
+  background: var(--panel-solid); border-right: 1px solid var(--line);
   overflow: hidden;
 }
 .panel-handle { display: none; }
-.panel-head { padding: 16px 16px 10px; }
+.panel-head { padding: 20px 16px 12px; }
 .panel-head h1 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -0.02em; }
 .panel-head .sub { margin: 2px 0 0; color: var(--muted); font-size: 12.5px; }
 #total-count { font-variant-numeric: tabular-nums; color: var(--text); font-weight: 600; }
@@ -91,7 +90,7 @@ a { color: inherit; }
 .chain .count { font: 11.5px var(--mono); color: var(--faint); font-variant-numeric: tabular-nums; }
 .chain.on .count { color: var(--muted); }
 .chain .more {
-  opacity: 0; flex: none; margin-right: 4px; border: 0; background: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; color: var(--muted);
+  opacity: 0.4; flex: none; margin-right: 4px; border: 0; background: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; color: var(--muted);
 }
 .chain:hover .more, .chain .more:focus-visible, .chain.detail-open .more { opacity: 1; }
 .chain .more:hover { background: var(--line-strong); color: var(--text); }
@@ -106,7 +105,7 @@ a { color: inherit; }
 
 /* ---------------------------------------------------------------- detail card */
 .detail {
-  position: fixed; top: 12px; left: 344px; width: 300px; max-height: calc(100% - 24px); z-index: 2; overflow-y: auto;
+  position: fixed; top: 12px; left: 332px; width: 300px; max-height: calc(100% - 24px); z-index: 2; overflow-y: auto;
   background: var(--panel); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px;
 }
@@ -136,7 +135,7 @@ a { color: inherit; }
 
 /* ---------------------------------------------------------------- status + buttons */
 .status {
-  position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 2;
+  position: fixed; left: calc(50% + 160px); bottom: 16px; transform: translateX(-50%); z-index: 2;
   padding: 7px 14px; border-radius: 999px; font-size: 12.5px; color: var(--muted); white-space: nowrap;
   background: var(--panel); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   border: 1px solid var(--line); box-shadow: var(--shadow); font-variant-numeric: tabular-nums;
@@ -185,7 +184,9 @@ body.light .maplibregl-ctrl-attrib-button { --attrib-invert: 0; }
 
 /* ---------------------------------------------------------------- phones */
 @media (max-width: 720px) {
+  #map { left: 0; }
   .panel {
+    border: 1px solid var(--line); box-shadow: var(--shadow);
     top: auto; left: 0; right: 0; bottom: 0; width: auto; height: 62vh; border-radius: 18px 18px 0 0;
     border-bottom: 0; transition: transform 0.25s ease; padding-bottom: env(safe-area-inset-bottom);
   }
@@ -203,3 +204,56 @@ body.light .maplibregl-ctrl-attrib-button { --attrib-invert: 0; }
 
 /* Keep pale swatches (In-N-Out, White Castle) visible on the light panel. */
 body.light .chain .dot, body.light .detail .d-head .dot, body.light .tooltip i, body.light .popup i { outline: 1px solid rgba(0, 0, 0, 0.18); outline-offset: 0; }
+
+/* ---------------------------------------------------------------- theme toggle icon */
+body.light #theme-btn .i-sun, body:not(.light) #theme-btn .i-moon { display: none; }
+#theme-btn .i-sun { stroke-linecap: round; }
+.map-buttons svg path[d^="M10 9"] { stroke-linecap: round; stroke-width: 1.9; }
+
+/* ---------------------------------------------------------------- color picker in the chain card */
+.detail h3 .reset {
+  float: right; border: 0; background: none; padding: 0; color: var(--muted);
+  font-size: 11px; text-transform: none; letter-spacing: 0;
+}
+.detail h3 .reset:hover { color: var(--text); }
+.swatches { display: grid; grid-template-columns: repeat(11, 1fr); gap: 5px; }
+.sw {
+  aspect-ratio: 1; width: 100%; padding: 0; border-radius: 50%; border: 0; background: var(--s);
+  box-shadow: inset 0 0 0 1px rgba(127, 127, 127, 0.35); position: relative;
+}
+.sw:hover { transform: scale(1.12); }
+.sw.on { box-shadow: 0 0 0 2px var(--panel-solid), 0 0 0 3.5px var(--text); }
+.sw:first-child::after {
+  content: ""; position: absolute; inset: 34%; border-radius: 50%; background: var(--panel-solid); opacity: 0.85;
+}
+.sw.custom {
+  cursor: pointer; overflow: hidden;
+  background: conic-gradient(#e4002b, #ffb000, #a3d900, #00a862, #00b5e2, #3b5bff, #a855f7, #f472b6, #e4002b);
+}
+.sw.custom input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+
+/* ---------------------------------------------------------------- about dialog */
+.about {
+  position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 16px;
+  background: rgba(10, 12, 18, 0.45); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);
+}
+.about[hidden] { display: none; }
+.about-card {
+  position: relative; width: min(560px, 100%); max-height: min(80vh, 720px); overflow-y: auto;
+  padding: 24px 26px 22px; border-radius: var(--radius); background: var(--panel-solid);
+  border: 1px solid var(--line-strong); box-shadow: var(--shadow); font-size: 13.5px; line-height: 1.55;
+}
+.about-card:focus { outline: none; }
+.about-card h2 { margin: 0 0 8px; font-size: 19px; letter-spacing: -0.02em; }
+.about-card h3 {
+  margin: 18px 0 4px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--faint);
+}
+.about-card p { margin: 0 0 8px; color: var(--muted); }
+.about-card p b { color: var(--text); font-variant-numeric: tabular-nums; }
+.about-card a { color: var(--text); text-decoration: none; border-bottom: 1px solid var(--line-strong); }
+.about-card a:hover { border-color: var(--text); }
+.about-card .credits { font-size: 12.5px; }
+.about-card .close {
+  position: absolute; top: 14px; right: 14px; border: 0; background: none; color: var(--muted); font-size: 22px; line-height: 1; padding: 2px 6px;
+}
+.about-card .close:hover { color: var(--text); }
