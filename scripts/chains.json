@@ -1,0 +1,71 @@
+{
+  "groups": [
+    {"id": "burgers", "name": "Burgers"},
+    {"id": "chicken", "name": "Chicken"},
+    {"id": "mexican", "name": "Mexican"},
+    {"id": "pizza", "name": "Pizza"},
+    {"id": "sandwiches", "name": "Sandwiches & subs"},
+    {"id": "coffee", "name": "Coffee & donuts"},
+    {"id": "dessert", "name": "Dessert & snacks"},
+    {"id": "more", "name": "Fast casual & more"}
+  ],
+  "chains": [
+    {"id": "mcdonalds", "name": "McDonald's", "group": "burgers", "color": "#FFC72C", "wikidata": ["Q38076"]},
+    {"id": "burger-king", "name": "Burger King", "group": "burgers", "color": "#C68A4E", "wikidata": ["Q177054"]},
+    {"id": "wendys", "name": "Wendy's", "group": "burgers", "color": "#E4002B", "wikidata": ["Q550258"]},
+    {"id": "sonic", "name": "Sonic", "group": "burgers", "color": "#00C8F0", "wikidata": ["Q7561808"]},
+    {"id": "jack-in-the-box", "name": "Jack in the Box", "group": "burgers", "color": "#F472B6", "wikidata": ["Q1538507"], "source": "osm"},
+    {"id": "whataburger", "name": "Whataburger", "group": "burgers", "color": "#FF6B00", "wikidata": ["Q376627"]},
+    {"id": "culvers", "name": "Culver's", "group": "burgers", "color": "#4A74FF", "wikidata": ["Q1143589"]},
+    {"id": "five-guys", "name": "Five Guys", "group": "burgers", "color": "#FCA5A5", "wikidata": ["Q1131810"]},
+    {"id": "in-n-out", "name": "In-N-Out Burger", "group": "burgers", "color": "#FFFFFF", "wikidata": ["Q1205312"]},
+    {"id": "carls-jr", "name": "Carl's Jr.", "group": "burgers", "color": "#B794F6", "wikidata": ["Q1043486"], "spiders": ["carls_jr_us"]},
+    {"id": "hardees", "name": "Hardee's", "group": "burgers", "color": "#8B5CF6", "wikidata": ["Q1585088"], "spiders": ["hardees_us"]},
+    {"id": "shake-shack", "name": "Shake Shack", "group": "burgers", "color": "#4ADE80", "wikidata": ["Q1058722"]},
+    {"id": "white-castle", "name": "White Castle", "group": "burgers", "color": "#BFDBFE", "wikidata": ["Q1244034"]},
+    {"id": "checkers-rallys", "name": "Checkers & Rally's", "group": "burgers", "color": "#14B8A6", "wikidata": ["Q63919315", "Q63919323"]},
+
+    {"id": "chick-fil-a", "name": "Chick-fil-A", "group": "chicken", "color": "#E51636", "wikidata": ["Q491516"]},
+    {"id": "kfc", "name": "KFC", "group": "chicken", "color": "#FF6B8B", "wikidata": ["Q524757"]},
+    {"id": "popeyes", "name": "Popeyes", "group": "chicken", "color": "#FF7A00", "wikidata": ["Q1330910"]},
+    {"id": "raising-canes", "name": "Raising Cane's", "group": "chicken", "color": "#FACC15", "wikidata": ["Q7285144"]},
+    {"id": "zaxbys", "name": "Zaxby's", "group": "chicken", "color": "#3B82F6", "wikidata": ["Q8067525"]},
+    {"id": "bojangles", "name": "Bojangles", "group": "chicken", "color": "#C084FC", "wikidata": ["Q891163"]},
+    {"id": "wingstop", "name": "Wingstop", "group": "chicken", "color": "#22C55E", "wikidata": ["Q8025339"]},
+    {"id": "churchs", "name": "Church's Texas Chicken", "group": "chicken", "color": "#2DD4BF", "wikidata": ["Q1089932"]},
+
+    {"id": "taco-bell", "name": "Taco Bell", "group": "mexican", "color": "#A77BFF", "wikidata": ["Q752941"]},
+    {"id": "chipotle", "name": "Chipotle", "group": "mexican", "color": "#E0663A", "wikidata": ["Q465751"]},
+    {"id": "del-taco", "name": "Del Taco", "group": "mexican", "color": "#FDE047", "wikidata": ["Q1183818"]},
+    {"id": "qdoba", "name": "Qdoba", "group": "mexican", "color": "#22D3EE", "wikidata": ["Q1363885"]},
+    {"id": "el-pollo-loco", "name": "El Pollo Loco", "group": "mexican", "color": "#FB7185", "wikidata": ["Q2353849"]},
+
+    {"id": "dominos", "name": "Domino's", "group": "pizza", "color": "#2F8FEA", "wikidata": ["Q839466"]},
+    {"id": "pizza-hut", "name": "Pizza Hut", "group": "pizza", "color": "#EE3124", "wikidata": ["Q191615"]},
+    {"id": "little-caesars", "name": "Little Caesars", "group": "pizza", "color": "#FF8A1F", "wikidata": ["Q1393809"]},
+    {"id": "papa-johns", "name": "Papa John's", "group": "pizza", "color": "#40C057", "wikidata": ["Q2759586"]},
+    {"id": "marcos", "name": "Marco's Pizza", "group": "pizza", "color": "#E879F9", "wikidata": ["Q6757382"]},
+
+    {"id": "subway", "name": "Subway", "group": "sandwiches", "color": "#A3D900", "wikidata": ["Q244457"]},
+    {"id": "arbys", "name": "Arby's", "group": "sandwiches", "color": "#FF4D6D", "wikidata": ["Q630866"]},
+    {"id": "jimmy-johns", "name": "Jimmy John's", "group": "sandwiches", "color": "#E5E7EB", "wikidata": ["Q1689380"]},
+    {"id": "jersey-mikes", "name": "Jersey Mike's", "group": "sandwiches", "color": "#3B82F6", "wikidata": ["Q6184897"], "source": "osm"},
+    {"id": "firehouse-subs", "name": "Firehouse Subs", "group": "sandwiches", "color": "#F97316", "wikidata": ["Q5451873"]},
+    {"id": "panera", "name": "Panera Bread", "group": "sandwiches", "color": "#C4A35A", "wikidata": ["Q7130852"]},
+
+    {"id": "starbucks", "name": "Starbucks", "group": "coffee", "color": "#00A862", "wikidata": ["Q37158"]},
+    {"id": "dunkin", "name": "Dunkin'", "group": "coffee", "color": "#FF6FAE", "wikidata": ["Q847743"], "spiders": ["dunkin_us"]},
+    {"id": "dutch-bros", "name": "Dutch Bros", "group": "coffee", "color": "#3B9CFF", "wikidata": ["Q5317253"]},
+    {"id": "krispy-kreme", "name": "Krispy Kreme", "group": "coffee", "color": "#EF4444", "wikidata": ["Q1192805"]},
+
+    {"id": "dairy-queen", "name": "Dairy Queen", "group": "dessert", "color": "#EF4444", "wikidata": ["Q1141226"]},
+    {"id": "baskin-robbins", "name": "Baskin-Robbins", "group": "dessert", "color": "#F472B6", "wikidata": ["Q584601"]},
+    {"id": "auntie-annes", "name": "Auntie Anne's", "group": "dessert", "color": "#3B82F6", "wikidata": ["Q4822010"]},
+    {"id": "smoothie-king", "name": "Smoothie King", "group": "dessert", "color": "#A855F7", "wikidata": ["Q5491421"]},
+    {"id": "tropical-smoothie", "name": "Tropical Smoothie Cafe", "group": "dessert", "color": "#4ADE80", "wikidata": ["Q7845817"]},
+
+    {"id": "panda-express", "name": "Panda Express", "group": "more", "color": "#EF4444", "wikidata": ["Q1358690"]},
+    {"id": "cava", "name": "Cava", "group": "more", "color": "#E9A23B", "wikidata": ["Q85751038"], "spiders": ["cava_us"]},
+    {"id": "long-john-silvers", "name": "Long John Silver's", "group": "more", "color": "#60A5FA", "wikidata": ["Q1535221"]}
+  ]
+}

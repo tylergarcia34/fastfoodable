@@ -1,0 +1,5 @@
+.cache/
+scripts/node_modules/
+node_modules/
+__pycache__/
+.build.log

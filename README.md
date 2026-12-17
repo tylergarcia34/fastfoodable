@@ -1,1 +1,76 @@
-# fastfoodable
+# Fast Food Map
+
+An interactive map of every location of America's 50 biggest fast food chains, worldwide.
+Toggle chains on and off to see where each one is, and isn't.
+
+- **50 chains** across burgers, chicken, Mexican, pizza, sandwiches, coffee and donuts, dessert and snacks, and fast casual.
+- Each chain has its own color and toggles on its own. Shift-click a chain to show only that one, and hover a row to fade out the others.
+- Hover a dot for its address, or click it for links to Google Maps and Apple Maps.
+- The stats button on each row opens a card with counts by state and by country.
+- The URL keeps your view and your selected chains, so any view can be shared as a link.
+- Dark and light basemaps, a globe at low zoom, and a layout that works on phones.
+
+It's a static site with no build step and no API keys.
+
+## Run it locally
+
+```bash
+python3 -m http.server 8000
+```
+
+Then open http://localhost:8000.
+
+## Host it
+
+Any static host works: GitHub Pages, Vercel, Netlify or Cloudflare Pages.
+On GitHub Pages: **Settings → Pages → Deploy from a branch → `main` / root**.
+Then point your own domain at it in that same page.
+
+## Data
+
+| Source | Used for |
+|---|---|
+| [All the Places](https://www.alltheplaces.xyz) | Most chains. It scrapes each chain's official store locator every week. |
+| [OpenStreetMap](https://www.openstreetmap.org) via the Overpass API | Chains that All the Places covers poorly. |
+
+Each chain's card shows which source it came from and how current it is.
+Counts are what the source lists, so they can run slightly behind a chain's official store count.
+
+Locations are tagged with a country and US state by point-in-polygon against
+[Natural Earth](https://www.naturalearthdata.com) (via `world-atlas`) and US Census (via `us-atlas`) boundaries.
+
+### Refresh or change the data
+
+```bash
+npm ci --prefix scripts            # boundary files
+pip install shapely
+python3 scripts/build_data.py      # writes data/manifest.json and data/chains/*.json
+```
+
+To rebuild only some chains, pass their ids:
+
+```bash
+python3 scripts/build_data.py --only dunkin,cava
+```
+
+To add, remove or recolor a chain, edit `scripts/chains.json`. Each chain needs:
+
+- `id`, `name` and `group`
+- `color`
+- `wikidata`: the brand's Wikidata ID, which both sources tag locations with
+
+Two optional keys:
+
+- `spiders`: extra All the Places spider names to pull from
+- `source: "osm"`: always use OpenStreetMap for this chain
+
+All the Places spiders sometimes break for a week. The build script uses each spider's most recent healthy run from the last 12 weeks.
+
+## Credits
+
+- Map rendering: [MapLibre GL JS](https://maplibre.org) (BSD-3), vendored in `vendor/`
+- Basemap: [OpenFreeMap](https://openfreemap.org), © [OpenMapTiles](https://openmaptiles.org), data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
+- Locations: [All the Places](https://www.alltheplaces.xyz) (CC0) and [OpenStreetMap](https://www.openstreetmap.org/copyright) (ODbL)
+- Inspired by [trains.theojaffee.net](https://trains.theojaffee.net) and [capital.theojaffee.net](https://capital.theojaffee.net)
+
+Chain names belong to their owners. This project isn't affiliated with any of them.

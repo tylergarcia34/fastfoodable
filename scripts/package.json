@@ -1,0 +1,10 @@
+{
+  "name": "fastfood-map-scripts",
+  "private": true,
+  "description": "Boundary files used by build_data.py to tag locations with country and state",
+  "dependencies": {
+    "topojson-client": "^3.1.0",
+    "us-atlas": "^3.0.1",
+    "world-atlas": "^2.0.2"
+  }
+}
