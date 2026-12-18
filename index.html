@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Fastfoodable</title>
-  <meta name="description" content="Every location of America's 50 biggest fast food chains on one interactive map. Toggle chains to see where each one is, and isn't.">
+  <meta name="description" content="Every location of America's 100 biggest fast food chains on one interactive map. Toggle chains to see where each one is, and isn't.">
   <meta property="og:title" content="Fastfoodable">
-  <meta property="og:description" content="Every location of America's 50 biggest fast food chains on one interactive map.">
+  <meta property="og:description" content="Every location of America's 100 biggest fast food chains on one interactive map.">
   <meta name="theme-color" content="#ffffff">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%230b0d12'/%3E%3Ccircle cx='11' cy='12' r='3.2' fill='%23FFC72C'/%3E%3Ccircle cx='21' cy='13' r='3.2' fill='%2300A862'/%3E%3Ccircle cx='15' cy='21' r='3.2' fill='%23A77BFF'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="vendor/maplibre-gl.css">
@@ -29,13 +29,19 @@
       </div>
       <div class="row-actions">
         <div class="seg" role="group" aria-label="Sort chains">
-          <button data-sort="count" class="on">Size</button>
+          <button data-sort="count" class="on" title="Ranked by number of US locations">Size</button>
           <button data-sort="name">A–Z</button>
-          <button data-sort="group">Type</button>
+        </div>
+        <div class="filter">
+          <button id="filter-btn" class="filter-btn" aria-haspopup="menu" aria-expanded="false">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M4.5 8h7M6.5 12h3"/></svg>
+            <span id="filter-label">Filter</span>
+          </button>
+          <div id="filter-menu" class="filter-menu" role="menu" hidden></div>
         </div>
         <div class="bulk">
-          <button id="all-on">All</button>
-          <button id="all-off">Clear</button>
+          <button id="all-on" title="Turn on every chain in the list">All</button>
+          <button id="all-off" title="Turn every chain off">Clear</button>
         </div>
       </div>
     </div>
@@ -74,7 +80,7 @@
     <div class="about-card" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="about-title">
       <button class="close" id="about-close" aria-label="Close">×</button>
       <h2 id="about-title">About Fastfoodable</h2>
-      <p>Every location of America's <span data-fill="chains">50</span> biggest fast food chains, worldwide: <b data-fill="total">–</b> in all. Switch chains on and off to see where each one is, and isn't.</p>
+      <p>Every location of America's <span data-fill="chains">50</span> biggest fast food chains, worldwide: <b data-fill="total">–</b> in all. Switch chains on and off to see where each one is, and isn't. Chains are ranked by how many US locations they have. They're American-born counter-service chains, with Tim Hortons as the one exception.</p>
 
       <h3>Where the locations come from</h3>
       <p><a href="https://www.alltheplaces.xyz" target="_blank" rel="noopener">All the Places</a> is an open-source project that visits each chain's official store locator every week and saves every store it lists. Most chains here come from it. Its scrapers sometimes break for a week, so each one is taken from its most recent complete run.</p>

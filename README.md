@@ -2,10 +2,11 @@
 
 **Live site: https://tylergarcia34.github.io/fastfoodable/**
 
-An interactive map of every location of America's 50 biggest fast food chains, worldwide.
+An interactive map of every location of America's 100 biggest fast food chains, worldwide.
 Toggle chains on and off to see where each one is, and isn't.
 
-- **50 chains** across burgers, chicken, Mexican, pizza, sandwiches, coffee and donuts, dessert and snacks, and fast casual.
+- **100 chains**, ranked by US locations. The list shows the top 50, with one click to expand to all 100.
+- A **Filter** menu narrows the list to one type: burgers, chicken, Mexican, pizza, sandwiches, breakfast, coffee and donuts, dessert, or seafood/Asian/other.
 - Each chain has its own color and toggles on its own. Shift-click a chain to show only that one, and hover a row to fade out the others.
 - Hover a dot for its address, or click it for links to Google Maps and Apple Maps.
 - The stats button on each row opens a card with counts by state and by country.

@@ -19,6 +19,7 @@ Usage:
 import argparse
 import datetime as dt
 import json
+import re
 import subprocess
 import sys
 import time
@@ -297,9 +298,14 @@ def main():
             if not (-180 <= lon <= 180 and -85 <= lat <= 85) or (abs(lon) < 0.01 and abs(lat) < 0.01):
                 continue
             key = (round(lon, 4), round(lat, 4))
-            if key in seen:
+            # Scrapes sometimes list a store twice with slightly different coordinates,
+            # so a repeated street address within a chain counts as a duplicate too.
+            addr_key = re.sub(r"[^a-z0-9]", "", f"{street or ''}{city or ''}".lower()) if street else None
+            if key in seen or (addr_key and addr_key in seen):
                 continue
             seen.add(key)
+            if addr_key:
+                seen.add(addr_key)
             country = locate(countries, lon, lat, 0.25) or "Unknown"
             state = None
             if country == US_NAME:

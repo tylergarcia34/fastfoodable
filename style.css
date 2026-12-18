@@ -77,7 +77,7 @@ a { color: inherit; }
 .chain { display: flex; align-items: center; border-radius: 8px; }
 .chain:hover { background: var(--hover); }
 .chain .toggle {
-  flex: 1; min-width: 0; display: grid; grid-template-columns: 14px 1fr auto; align-items: center; gap: 10px;
+  flex: 1; min-width: 0; display: grid; grid-template-columns: auto 14px 1fr auto; align-items: center; gap: 10px;
   padding: 5px 6px 5px 10px; border: 0; border-radius: 8px; background: none; text-align: left;
 }
 .chain .dot {
@@ -290,3 +290,42 @@ body.light #theme-btn .i-sun, body:not(.light) #theme-btn .i-moon { display: non
   .pop-btn { top: 56px; left: 12px; transform: none; height: 32px; font-size: 12px; }
   .pop-btn .pop-note { display: none !important; }
 }
+
+/* ---------------------------------------------------------------- ranks, filter, expand */
+.chain .rank { display: none; width: 22px; text-align: right; font: 11px var(--mono); color: var(--faint); font-variant-numeric: tabular-nums; }
+.chain-list.ranked .chain .rank { display: block; }
+.chain-list.ranked .chain .toggle { padding-left: 4px; gap: 9px; }
+.chain-list { padding-top: 6px; }
+
+.row-actions { gap: 6px; position: relative; }
+.filter { margin-right: auto; }
+.filter-btn {
+  display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border-radius: 8px;
+  border: 1px solid var(--line); background: none; color: var(--muted); font-size: 12px; max-width: 120px;
+}
+.filter-btn span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.filter-btn svg { flex: none; width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+.filter-btn:hover { color: var(--text); }
+.filter-btn.active { background: var(--text); border-color: var(--text); color: var(--panel-solid); }
+.filter-menu {
+  position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 5; padding: 5px;
+  background: var(--panel-solid); border: 1px solid var(--line-strong); border-radius: 11px; box-shadow: var(--shadow);
+}
+.filter-menu[hidden] { display: none; }
+.filter-menu button {
+  display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 7px 9px;
+  border: 0; border-radius: 7px; background: none; text-align: left; font-size: 13px; color: var(--muted);
+}
+.filter-menu button:hover { background: var(--hover); color: var(--text); }
+.filter-menu button[aria-checked="true"] { color: var(--text); font-weight: 600; }
+.filter-menu button[aria-checked="true"]::before { content: "✓"; margin-right: 6px; }
+.filter-menu button[aria-checked="true"] span:first-child { margin-right: auto; }
+.filter-menu .n { font: 11px var(--mono); color: var(--faint); }
+
+.expand {
+  display: flex; justify-content: center; align-items: center; gap: 6px; width: calc(100% - 8px); margin: 8px 4px 4px;
+  padding: 9px; border-radius: 9px; border: 1px dashed var(--line-strong); background: none; color: var(--muted); font-size: 12.5px; font-weight: 550;
+}
+.expand:hover { color: var(--text); border-style: solid; background: var(--hover); }
+.expand .n { color: var(--faint); font-weight: 400; }
+.detail .d-rank { font: 12px var(--mono); color: var(--faint); }

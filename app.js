@@ -11,7 +11,7 @@
   };
   const FALLBACK_BG = { dark: "#0b0d12", light: "#eef0f3" };
   const US_BOUNDS = [[-124.8, 24.4], [-66.9, 49.4]];
-  const DEFAULT_ON = ["mcdonalds", "chick-fil-a", "dunkin", "whataburger", "in-n-out", "culvers"];
+  const DEFAULT_ON = ["mcdonalds", "chick-fil-a", "dunkin", "whataburger", "waffle-house", "culvers"];
   // Swatches offered in each chain's card, picked to stay distinct on light and dark maps.
   const PALETTE = [
     "#E4002B", "#FF4D6D", "#F472B6", "#E879F9", "#A855F7", "#7C3AED", "#3B5BFF", "#2F8FEA",
@@ -46,6 +46,9 @@
     colors: store.get("ffb-colors", {}), // id -> color chosen by the visitor
     detail: null,
     hoverChain: null,
+    expanded: store.get("ffb-expanded", false), // show ranks 51-100
+    filter: null, // group id, or null for every type
+    rank: new Map(), // id -> rank by US locations
     pop: false, // population baseline on?
     popData: null,
   };
@@ -289,7 +292,6 @@
       removeLayer(id);
     }
     renderRow(id);
-    renderGroupHeads();
     updateStatus();
     writeHash();
   }
@@ -302,6 +304,7 @@
   }
 
   // ------------------------------------------------------------ panel
+  const TOP = 50;
   const list = $("#chain-list");
   const rows = new Map();
 
@@ -310,8 +313,8 @@
     row.style.setProperty("--c", colorOf(c.id));
     row.dataset.id = c.id;
     const toggle = el("button", "toggle",
-      `<span class="dot"></span><span class="name">${esc(c.name)}</span><span class="count">${fmt.format(c.total)}</span>`);
-    toggle.title = `${c.name}: ${fmt.format(c.total)} locations (${fmt.format(c.us)} in the US). Shift-click to show only this one.`;
+      `<span class="rank">${state.rank.get(c.id)}</span><span class="dot"></span><span class="name">${esc(c.name)}</span><span class="count">${fmt.format(c.us)}</span>`);
+    toggle.title = `#${state.rank.get(c.id)} ${c.name}: ${fmt.format(c.us)} US locations, ${fmt.format(c.total)} worldwide. Shift-click to show only this one.`;
     toggle.addEventListener("click", (e) => {
       if (e.shiftKey || e.altKey) solo(c.id);
       else setOn(c.id, !state.on.includes(c.id));
@@ -337,42 +340,70 @@
   }
 
   const norm = (s) => s.toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, "");
+  // The chains the list shows right now: search looks through all 100; otherwise the top 50 unless expanded.
+  function visibleChains() {
+    const q = norm(state.query);
+    return state.manifest.chains.filter((c) =>
+      (q ? norm(c.name).includes(q) : state.expanded || state.rank.get(c.id) <= TOP) &&
+      (!state.filter || c.group === state.filter));
+  }
   function renderList() {
     list.innerHTML = "";
-    const q = norm(state.query);
-    let chains = state.manifest.chains.filter((c) => !q || norm(c.name).includes(q));
-    if (!chains.length) {
-      list.append(el("div", "empty", "No chain by that name"));
-      return;
-    }
-    if (state.sort === "group") {
-      for (const g of state.manifest.groups) {
-        const members = chains.filter((c) => c.group === g.id).sort((a, b) => b.total - a.total);
-        if (!members.length) continue;
-        const head = el("div", "group-head", `<span>${esc(g.name)}</span>`);
-        const btn = el("button");
-        btn.dataset.group = g.id;
+    list.classList.toggle("ranked", state.sort === "count");
+    const chains = visibleChains().sort(state.sort === "count"
+      ? (a, b) => state.rank.get(a.id) - state.rank.get(b.id)
+      : (a, b) => a.name.localeCompare(b.name));
+    if (!chains.length) list.append(el("div", "empty", state.query ? "No chain by that name" : "No chains of this type in the top 50"));
+    for (const c of chains) list.append(rows.get(c.id) || chainRow(c));
+    if (!state.query) {
+      const hidden = state.manifest.chains.filter((c) => state.rank.get(c.id) > TOP && (!state.filter || c.group === state.filter)).length;
+      if (hidden) {
+        const btn = el("button", "expand", state.expanded
+          ? `Show the top ${TOP} only <span aria-hidden="true">↑</span>`
+          : `Show ${TOP + 1}–${state.manifest.chains.length}${state.filter ? ` <span class="n">${hidden} more</span>` : ""} <span aria-hidden="true">↓</span>`);
         btn.addEventListener("click", () => {
-          const ids = members.map((c) => c.id);
-          setMany(ids, !ids.every((id) => state.on.includes(id)));
+          state.expanded = !state.expanded;
+          store.set("ffb-expanded", state.expanded);
+          renderList();
         });
-        head.append(btn);
-        list.append(head);
-        for (const c of members) list.append(rows.get(c.id) || chainRow(c));
+        list.append(btn);
       }
-    } else {
-      chains = [...chains].sort(state.sort === "count" ? (a, b) => b.total - a.total : (a, b) => a.name.localeCompare(b.name));
-      for (const c of chains) list.append(rows.get(c.id) || chainRow(c));
     }
     for (const c of state.manifest.chains) renderRow(c.id);
-    renderGroupHeads();
   }
-  function renderGroupHeads() {
-    for (const btn of list.querySelectorAll(".group-head button")) {
-      const ids = state.manifest.chains.filter((c) => c.group === btn.dataset.group).map((c) => c.id);
-      btn.textContent = ids.every((id) => state.on.includes(id)) ? "hide all" : "show all";
-    }
+
+  // Filter menu: one type at a time, or every type.
+  const filterBtn = $("#filter-btn");
+  const filterMenu = $("#filter-menu");
+  function renderFilter() {
+    const groups = state.manifest.groups;
+    const label = state.filter ? groups.find((g) => g.id === state.filter).name : "Filter";
+    $("#filter-label").textContent = label;
+    filterBtn.classList.toggle("active", !!state.filter);
+    const count = (gid) => state.manifest.chains.filter((c) => !gid || c.group === gid).length;
+    filterMenu.innerHTML = [{ id: null, name: "All types" }, ...groups].map((g) =>
+      `<button role="menuitemradio" aria-checked="${state.filter === g.id}" data-g="${g.id ?? ""}">
+        <span>${esc(g.name)}</span><span class="n">${count(g.id)}</span></button>`).join("");
   }
+  function setFilterMenu(open) {
+    filterMenu.hidden = !open;
+    filterBtn.setAttribute("aria-expanded", open);
+  }
+  filterBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    setFilterMenu(filterMenu.hidden);
+  });
+  filterMenu.addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-g]");
+    if (!b) return;
+    state.filter = b.dataset.g || null;
+    setFilterMenu(false);
+    renderFilter();
+    renderList();
+  });
+  document.addEventListener("click", (e) => {
+    if (!filterMenu.hidden && !e.target.closest(".filter")) setFilterMenu(false);
+  });
 
   $("#search").addEventListener("input", (e) => {
     state.query = e.target.value;
@@ -391,7 +422,7 @@
       renderList();
     });
   }
-  $("#all-on").addEventListener("click", () => setMany(state.manifest.chains.map((c) => c.id), true));
+  $("#all-on").addEventListener("click", () => setMany(visibleChains().map((c) => c.id), true));
   $("#all-off").addEventListener("click", () => setMany([...state.on], false));
   $("#panel-handle").addEventListener("click", () => $("#panel").classList.toggle("collapsed"));
 
@@ -421,7 +452,7 @@
     const swatches = [c.color, ...PALETTE.filter((x) => x.toLowerCase() !== c.color.toLowerCase())];
     box.style.setProperty("--c", color);
     box.innerHTML = `
-      <div class="d-head"><span class="dot"></span><h2>${esc(c.name)}</h2><button class="close" aria-label="Close">×</button></div>
+      <div class="d-head"><span class="dot"></span><h2>${esc(c.name)}</h2><span class="d-rank" title="Rank by US locations">#${state.rank.get(id)}</span><button class="close" aria-label="Close">×</button></div>
       <h3>Color ${custom ? '<button class="reset" data-act="reset">reset</button>' : ""}</h3>
       <div class="swatches">
         ${swatches.map((x, i) => `<button class="sw${x.toLowerCase() === color.toLowerCase() ? " on" : ""}" style="--s:${x}" data-color="${x}"
@@ -429,8 +460,8 @@
         <label class="sw custom" title="Pick any color" aria-label="Pick any color"><input type="color" value="${color}"></label>
       </div>
       <div class="stats">
-        <div class="stat"><b>${fmt.format(c.total)}</b><span>locations</span></div>
         <div class="stat"><b>${fmt.format(c.us)}</b><span>in the US</span></div>
+        <div class="stat"><b>${fmt.format(c.total)}</b><span>worldwide</span></div>
         <div class="stat"><b>${fmt.format(c.countries)}</b><span>${c.countries === 1 ? "country" : "countries"}</span></div>
       </div>
       ${states.length ? `<h3>Most locations by state</h3>${bars(states, states[0][1], color)}` : ""}
@@ -588,6 +619,7 @@
   addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       if (!about.hidden) return setAbout(false);
+      if (!filterMenu.hidden) return setFilterMenu(false);
       openDetail(null);
       if (popup) popup.remove();
     }
@@ -603,6 +635,7 @@
     const r = await fetch("data/manifest.json");
     state.manifest = await r.json();
     for (const c of state.manifest.chains) state.chains.set(c.id, c);
+    [...state.manifest.chains].sort((a, b) => b.us - a.us || b.total - a.total).forEach((c, i) => state.rank.set(c.id, i + 1));
     const total = state.manifest.chains.reduce((s, c) => s + c.total, 0);
     $("#total-count").textContent = fmt.format(total);
     $("#chain-count").textContent = state.manifest.chains.length;
@@ -616,9 +649,12 @@
       built: built.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }),
     };
     for (const n of document.querySelectorAll("[data-fill]")) n.textContent = fill[n.dataset.fill];
+    const start = (initial.on || DEFAULT_ON).filter((id) => state.chains.has(id));
+    // A shared link can switch on a chain ranked past 50: open the full list so it can be seen.
+    if (initial.on && start.some((id) => state.rank.get(id) > TOP)) state.expanded = true;
+    renderFilter();
     renderList();
     if (isPhone()) $("#panel").classList.add("collapsed");
-    const start = (initial.on || DEFAULT_ON).filter((id) => state.chains.has(id));
     updateStatus();
     await setMany(start, true);
     if (initial.pop) setPopulation(true);
