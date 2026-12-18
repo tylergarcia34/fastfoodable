@@ -294,6 +294,8 @@ body.light #theme-btn .i-sun, body:not(.light) #theme-btn .i-moon { display: non
 /* ---------------------------------------------------------------- ranks, filter, expand */
 .chain .rank { display: none; width: 22px; text-align: right; font: 11px var(--mono); color: var(--faint); font-variant-numeric: tabular-nums; }
 .chain-list.ranked .chain .rank { display: block; }
+/* Without ranks (A–Z), drop the rank column so the dot, name and count line up. */
+.chain-list:not(.ranked) .chain .toggle { grid-template-columns: 14px 1fr auto; }
 .chain-list.ranked .chain .toggle { padding-left: 4px; gap: 9px; }
 .chain-list { padding-top: 6px; }
 

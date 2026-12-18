@@ -317,7 +317,12 @@
     toggle.title = `#${state.rank.get(c.id)} ${c.name}: ${fmt.format(c.us)} US locations, ${fmt.format(c.total)} worldwide. Shift-click to show only this one.`;
     toggle.addEventListener("click", (e) => {
       if (e.shiftKey || e.altKey) solo(c.id);
-      else setOn(c.id, !state.on.includes(c.id));
+      // With another chain's card open, clicking a row moves the card to this chain
+      // (and puts it on the map) rather than switching it off.
+      else if (state.detail && state.detail !== c.id) {
+        openDetail(c.id);
+        setOn(c.id, true);
+      } else setOn(c.id, !state.on.includes(c.id));
     });
     const more = el("button", "more",
       '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13V8M8 13V3M13 13V6"/></svg>');
