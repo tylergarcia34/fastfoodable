@@ -259,8 +259,11 @@ body.light #theme-btn .i-sun, body:not(.light) #theme-btn .i-moon { display: non
 .about-card .close:hover { color: var(--text); }
 
 /* ---------------------------------------------------------------- population toggle */
-.pop-btn {
+.map-pills {
   position: fixed; top: 12px; left: calc(50% + 160px); transform: translateX(-50%); z-index: 2;
+  display: flex; gap: 8px;
+}
+.pop-btn {
   display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px 0 12px; border-radius: 999px;
   border: 1px solid var(--line); background: var(--panel); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   box-shadow: var(--shadow); color: var(--muted); font-size: 13px; font-weight: 550; white-space: nowrap;
@@ -287,7 +290,8 @@ body.light #theme-btn .i-sun, body:not(.light) #theme-btn .i-moon { display: non
 .pop-btn.loading .switch { animation: pulse 0.8s ease-in-out infinite alternate; }
 
 @media (max-width: 720px) {
-  .pop-btn { top: 56px; left: 12px; transform: none; height: 32px; font-size: 12px; }
+  .map-pills { top: 56px; left: 12px; transform: none; }
+  .pop-btn { height: 32px; font-size: 12px; }
   .pop-btn .pop-note { display: none !important; }
 }
 
@@ -350,7 +354,7 @@ body.light #theme-btn .i-sun, body:not(.light) #theme-btn .i-moon { display: non
 .state-panel[hidden] { display: none; }
 body.state-open #map { left: 620px; }
 body.state-open .detail { left: 632px; }
-body.state-open .status, body.state-open .pop-btn { left: calc(50% + 310px); }
+body.state-open .status, body.state-open .map-pills { left: calc(50% + 310px); }
 .sp-head { display: flex; align-items: flex-start; gap: 8px; }
 .sp-head > div { flex: 1; }
 .sp-head h2 { margin: 0; font-size: 19px; letter-spacing: -0.02em; }
@@ -392,5 +396,16 @@ body.light .sp-row .dot { outline: 1px solid rgba(0, 0, 0, 0.12); }
   }
   body.state-open #map { left: 0; }
   body.state-open .status { left: 12px; }
-  body.state-open .pop-btn { left: 12px; }
+  body.state-open .map-pills { left: 12px; }
 }
+
+/* ---------------------------------------------------------------- draw an area */
+.draw-btn { padding: 0 14px 0 12px; }
+.draw-btn.active { color: var(--text); }
+.draw-btn.on { background: var(--text); color: var(--panel-solid); border-color: var(--text); }
+body.drawing #map .maplibregl-canvas-container { cursor: crosshair; }
+body.drawing #map .maplibregl-canvas-container.maplibregl-interactive { cursor: crosshair; }
+/* With map dragging off, the browser would take a finger drag as a scroll. */
+body.drawing #map .maplibregl-canvas-container, body.drawing #map .maplibregl-canvas { touch-action: none !important; }
+.sp-loading { margin-top: 18px; animation: pulse 0.8s ease-in-out infinite alternate; }
+.sp-foot { margin-top: 18px; color: var(--faint); }

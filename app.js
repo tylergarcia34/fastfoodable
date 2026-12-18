@@ -51,6 +51,7 @@
     rank: new Map(), // id -> rank by US locations
     states: null, // abbr -> {abbr, name, pop, bbox, geometry}
     stateSel: null, // selected state abbr
+    area: null, // drawn area: a closed ring of [lon, lat]
     pop: false, // population baseline on?
     popData: null,
   };
@@ -67,15 +68,20 @@
     if (p.has("on")) out.on = p.get("on").split(",").filter(Boolean);
     out.pop = p.get("pop") === "1";
     if (p.get("state")) out.state = p.get("state").toUpperCase();
+    if (p.get("area")) {
+      const ring = p.get("area").split(";").map((q) => q.split(",").map(Number));
+      if (ring.length >= 3 && ring.every((q) => q.length === 2 && q.every(Number.isFinite))) out.area = [...ring, ring[0]];
+    }
     return out;
   }
+  const areaParam = () => state.area.slice(0, -1).map(([x, y]) => `${x.toFixed(3)},${y.toFixed(3)}`).join(";");
   let hashTimer;
   function writeHash() {
     clearTimeout(hashTimer);
     hashTimer = setTimeout(() => {
       const c = map.getCenter();
       const view = `${map.getZoom().toFixed(2)}/${c.lat.toFixed(2)}/${c.lng.toFixed(2)}`;
-      history.replaceState(null, "", `#view=${view}&on=${state.on.join(",")}${state.pop ? "&pop=1" : ""}${state.stateSel ? `&state=${state.stateSel}` : ""}`);
+      history.replaceState(null, "", `#view=${view}&on=${state.on.join(",")}${state.pop ? "&pop=1" : ""}${state.stateSel ? `&state=${state.stateSel}` : ""}${state.area ? `&area=${areaParam()}` : ""}`);
     }, 250);
   }
 
@@ -103,7 +109,7 @@
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
 
   const panelPad = () => (isPhone()
-    ? { top: 100, bottom: state.stateSel ? Math.round(innerHeight * 0.58) : 110, left: 20, right: 20 }
+    ? { top: 100, bottom: state.stateSel || state.area ? Math.round(innerHeight * 0.58) : 110, left: 20, right: 20 }
     : { top: 64, bottom: 60, left: 40, right: 70 });
   function fitUS(animate = true) {
     map.fitBounds(US_BOUNDS, { padding: panelPad(), animate, duration: 900 });
@@ -133,7 +139,7 @@
         try { map.setPaintProperty(l.id, "text-opacity", 0.55); map.setPaintProperty(l.id, "icon-opacity", 0.4); } catch (_) {}
       }
     }
-    if (state.stateSel) addStateLayers();
+    if (state.stateSel || state.area) addStateLayers();
     if (state.pop && state.popData) addPopLayer();
     for (const id of state.on) if (state.data.has(id)) addLayer(id);
     applyHighlight();
@@ -165,11 +171,18 @@
       /* style not ready; style.load adds it */
     }
   }
+  let popRaw;
+  function fetchPopulation() {
+    popRaw ??= fetch("data/population.json").then((r) => {
+      if (!r.ok) throw new Error(`population: HTTP ${r.status}`);
+      return r.json();
+    });
+    popRaw.catch(() => { popRaw = null; });
+    return popRaw;
+  }
   async function loadPopulation() {
     if (state.popData) return state.popData;
-    const r = await fetch("data/population.json");
-    if (!r.ok) throw new Error(`population: HTTP ${r.status}`);
-    const j = await r.json();
+    const j = await fetchPopulation();
     const features = new Array(j.d.length / 2);
     let x = 0, y = 0;
     for (let i = 0, k = 0; i < j.d.length; i += 2, k++) {
@@ -498,23 +511,29 @@
     selectState(b.dataset.st || null);
   });
 
-  function maskFor(st) {
-    // The whole world with the state cut out of it.
-    const polys = st.geometry.type === "Polygon" ? [st.geometry.coordinates] : st.geometry.coordinates;
+  // The outline being compared: the selected state, or a drawn area.
+  function currentGeometry() {
+    if (state.stateSel && state.states) return state.states.get(state.stateSel)?.geometry;
+    if (state.area) return { type: "Polygon", coordinates: [state.area] };
+    return null;
+  }
+  function maskFor(geom) {
+    // The whole world with the shape cut out of it.
+    const polys = geom.type === "Polygon" ? [geom.coordinates] : geom.coordinates;
     const world = [[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]];
     return { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [world, ...polys.map((p) => p[0])] } };
   }
   function addStateLayers() {
-    const st = state.states && state.states.get(state.stateSel);
-    if (!st) return;
+    const geom = currentGeometry();
+    if (!geom) return;
     try {
-      // The mask sits on top of everything, so dots outside the state fade back too.
+      // The mask sits on top of everything, so dots outside the shape fade back too.
       const light = state.theme === "light";
-      const feat = { type: "Feature", properties: {}, geometry: st.geometry };
+      const feat = { type: "Feature", properties: {}, geometry: geom };
       if (map.getSource(SEL)) map.getSource(SEL).setData(feat);
       else map.addSource(SEL, { type: "geojson", data: feat });
-      if (map.getSource(MASK)) map.getSource(MASK).setData(maskFor(st));
-      else map.addSource(MASK, { type: "geojson", data: maskFor(st) });
+      if (map.getSource(MASK)) map.getSource(MASK).setData(maskFor(geom));
+      else map.addSource(MASK, { type: "geojson", data: maskFor(geom) });
       if (!map.getLayer(MASK)) map.addLayer({ id: MASK, type: "fill", source: MASK,
         paint: { "fill-color": light ? "#f4f5f7" : "#05070b", "fill-opacity": light ? 0.62 : 0.58 } });
       if (!map.getLayer(SEL)) map.addLayer({ id: SEL, type: "line", source: SEL,
@@ -529,6 +548,15 @@
       if (map.getSource(id)) map.removeSource(id);
     }
   }
+  function setCompareOpen(open) {
+    document.body.classList.toggle("state-open", open);
+    map.resize();
+    if (open) addStateLayers();
+    else {
+      removeStateLayers();
+      $("#state-panel").hidden = true;
+    }
+  }
 
   async function selectState(ab, { fly = true } = {}) {
     if (ab) await loadStates();
@@ -537,21 +565,20 @@
     const st = ab && state.states.get(ab);
     $("#state-label").textContent = st ? st.name : "State";
     stateBtn.classList.toggle("active", !!st);
-    document.body.classList.toggle("state-open", !!st);
-    map.resize();
+    if (st && state.area) clearArea();
+    setCompareOpen(!!(st || state.area));
     if (st) {
-      addStateLayers();
-      renderStatePanel();
+      renderPanel(statsFor(ab));
       if (fly) {
         const [w, s2, e, n] = st.bbox;
         map.fitBounds([[w, s2], [e, n]], { padding: panelPad(), maxZoom: 9, duration: 900 });
       }
-    } else {
-      removeStateLayers();
-      $("#state-panel").hidden = true;
     }
     writeHash();
   }
+
+  // Enough locations to mean something: at least 3, more in big places.
+  const minCount = (pop) => Math.max(3, Math.round(pop / 2e6));
 
   function statsFor(ab) {
     const st = state.states.get(ab);
@@ -562,59 +589,71 @@
       const ratio = nat ? (here / st.pop) / (nat / usPop) : 0;
       return { c, here, nat, ratio };
     });
-    // Enough locations to mean something: at least 3, more in big states.
-    const minHere = Math.max(3, Math.round(st.pop / 2e6));
-    const over = rows.filter((r) => r.here >= minHere && r.ratio >= 1.25).sort((a, b) => b.ratio - a.ratio).slice(0, 8);
+    const over = rows.filter((r) => r.here >= minCount(st.pop) && r.ratio >= 1.25).sort((a, b) => b.ratio - a.ratio).slice(0, 8);
     const missing = rows.filter((r) => r.here === 0).sort((a, b) => b.nat - a.nat);
     const present = rows.filter((r) => r.here > 0).sort((a, b) => b.here - a.here);
     const totals = [...state.states.keys()].map((k) => [k, stateTotal(k) / state.states.get(k).pop]).sort((a, b) => b[1] - a[1]);
     const total = stateTotal(ab);
-    return { st, over, missing, present, total, per100k: (total / st.pop) * 1e5, densityRank: totals.findIndex(([k]) => k === ab) + 1 };
+    const ord = (n) => n + ([, "st", "nd", "rd"][(n % 100 >> 3) ^ 1 && n % 10] || "th");
+    return {
+      kind: "state", title: st.name, sub: `${fmt.format(st.pop)} people · 2020 Census`,
+      tiles: [
+        [fmt.format(total), "locations"],
+        [((total / st.pop) * 1e5).toFixed(1), "per 100k people"],
+        [ord(totals.findIndex(([k]) => k === ab) + 1), `of ${state.states.size} for density`],
+      ],
+      over, missing, present, comparable: true,
+      missingNote: `The biggest chains with no locations in ${esc(st.name)}.`,
+    };
   }
 
   function spRow(r, right, title) {
     return `<button class="sp-row${state.on.includes(r.c.id) ? " on" : ""}" data-id="${r.c.id}" style="--c:${colorOf(r.c.id)}" title="${esc(title)}">
       <span class="dot"></span><span class="name">${esc(r.c.name)}</span>${right}</button>`;
   }
-  function renderStatePanel() {
+  const ratioText = (x) => (x >= 10 ? Math.round(x) : x.toFixed(1)) + "×";
+  function renderPanel(S) {
     const box = $("#state-panel");
-    const S = statsFor(state.stateSel);
-    const ord = (n) => n + ([, "st", "nd", "rd"][(n % 100 >> 3) ^ 1 && n % 10] || "th");
-    const missShown = S.missing.slice(0, 10);
-    box.innerHTML = `
+    const head = `
       <div class="sp-head">
-        <div><h2>${esc(S.st.name)}</h2><p>${fmt.format(S.st.pop)} people · 2020 Census</p></div>
-        <button class="close" aria-label="Close state view">×</button>
-      </div>
-      <div class="stats">
-        <div class="stat"><b>${fmt.format(S.total)}</b><span>locations</span></div>
-        <div class="stat"><b>${S.per100k.toFixed(1)}</b><span>per 100k people</span></div>
-        <div class="stat"><b>${ord(S.densityRank)}</b><span>of ${state.states.size} for density</span></div>
-      </div>
-
+        <div><h2>${esc(S.title)}</h2><p>${S.sub}</p></div>
+        <button class="close" aria-label="Close this comparison">×</button>
+      </div>`;
+    if (S.loading) {
+      box.innerHTML = `${head}<p class="sp-empty sp-loading">${S.loading}</p>`;
+    } else {
+      const missShown = S.missing.slice(0, 10);
+      const area = S.kind === "area";
+      box.innerHTML = `${head}
+      <div class="stats">${S.tiles.map(([b, s]) => `<div class="stat"><b>${b}</b><span>${s}</span></div>`).join("")}</div>
+      ${S.comparable ? `
       <h3>Over-represented here</h3>
       <p class="sp-note">More locations per person than across the US as a whole.</p>
       ${S.over.length ? `<div class="sp-list">${S.over.map((r) => spRow(r,
-        `<span class="badge">${r.ratio >= 10 ? Math.round(r.ratio) : r.ratio.toFixed(1)}×</span><span class="count">${fmt.format(r.here)}</span>`,
+        `<span class="badge">${ratioText(r.ratio)}</span><span class="count">${fmt.format(r.here)}</span>`,
         `${r.c.name}: ${fmt.format(r.here)} here, ${r.ratio.toFixed(1)}× the US rate per person`)).join("")}</div>
         <button class="sp-action" data-act="map-over">Show only these on the map</button>`
         : `<p class="sp-empty">No chain stands out here: every chain is close to its national rate.</p>`}
 
       <h3>Missing here</h3>
-      <p class="sp-note">The biggest chains with no locations in ${esc(S.st.name)}.</p>
+      <p class="sp-note">${S.missingNote}</p>
       ${missShown.length ? `<div class="sp-list">${missShown.map((r) => spRow(r,
-        `<span class="count">#${state.rank.get(r.c.id)} US</span>`,
-        `${r.c.name}: none here, ${fmt.format(r.nat)} elsewhere in the US. Turn it on to see the nearest.`)).join("")}</div>
-        ${S.missing.length > missShown.length ? `<p class="sp-note">…and ${S.missing.length - missShown.length} more of the 100.</p>` : ""}`
-        : `<p class="sp-empty">All 100 chains have at least one location here.</p>`}
+        area ? `<span class="count">~${fmt.format(Math.round(r.expected))} expected</span>` : `<span class="count">#${state.rank.get(r.c.id)} US</span>`,
+        area ? `${r.c.name}: none here, though ${r.expected.toFixed(1)} would match its US rate. Turn it on to see the nearest.`
+          : `${r.c.name}: none here, ${fmt.format(r.nat)} elsewhere in the US. Turn it on to see the nearest.`)).join("")}</div>
+        ${S.missing.length > missShown.length ? `<p class="sp-note">…and ${S.missing.length - missShown.length} more${area ? "" : " of the 100"}.</p>` : ""}`
+        : `<p class="sp-empty">${area ? "No big chain is missing here." : "All 100 chains have at least one location here."}</p>`}`
+      : `<p class="sp-empty">${S.why}</p>`}
 
       <h3>Every chain here <span class="h-n">${S.present.length}</span></h3>
-      <div class="sp-list">${S.present.map((r) => spRow(r,
+      ${S.present.length ? `<div class="sp-list">${S.present.map((r) => spRow(r,
         `<span class="count">${fmt.format(r.here)}</span>`,
-        `${r.c.name}: ${fmt.format(r.here)} locations here`)).join("")}</div>`;
+        `${r.c.name}: ${fmt.format(r.here)} locations here`)).join("")}</div>` : `<p class="sp-empty">None of the 100 chains has a location here.</p>`}
+      ${S.foot ? `<p class="sp-note sp-foot">${S.foot}</p>` : ""}`;
+    }
     box.hidden = false;
     box.scrollTop = 0;
-    box.querySelector(".close").addEventListener("click", () => selectState(null));
+    box.querySelector(".close").addEventListener("click", () => (state.area ? selectArea(null) : selectState(null)));
     box.querySelector('[data-act="map-over"]')?.addEventListener("click", () => {
       const ids = S.over.map((r) => r.c.id);
       setMany(state.on.filter((id) => !ids.includes(id)), false);
@@ -630,6 +669,265 @@
       b.addEventListener("mouseleave", () => { state.hoverChain = null; applyHighlight(); });
     }
   }
+
+  // ------------------------------------------------------------ draw an area
+  // Drag any shape on the map, Zillow-style, and compare the chains inside it with
+  // the whole US, the same way the state view does.
+  const drawBtn = $("#draw-btn");
+  const DRAW = "draw-line";
+  let drawMode = false;
+  let drawing = null; // { id, pts: [[x, y], ...] } in screen pixels, while a shape is being drawn
+  let areaToken = 0;
+  let drewAt = 0; // the click that ends a drag shouldn't open a store popup
+
+  let pointsRaw;
+  function loadPoints() {
+    // Every US location of every chain, for counting what falls inside a shape.
+    pointsRaw ??= fetch("data/points.json")
+      .then((r) => {
+        if (!r.ok) throw new Error(`points: HTTP ${r.status}`);
+        return r.json();
+      })
+      .then((j) => {
+        const out = new Map();
+        for (const [id, d] of Object.entries(j.chains)) {
+          const n = d.length / 2;
+          const lon = new Float64Array(n), lat = new Float64Array(n);
+          let x = 0, y = 0;
+          for (let i = 0; i < n; i++) {
+            x += d[2 * i];
+            y += d[2 * i + 1];
+            lon[i] = x / j.q;
+            lat[i] = y / j.q;
+          }
+          out.set(id, { lon, lat });
+        }
+        return out;
+      });
+    pointsRaw.catch(() => { pointsRaw = null; });
+    return pointsRaw;
+  }
+  let peopleXY;
+  function loadPeople() {
+    // Population dots in the 50 states and DC (Puerto Rico dropped, to match the chain counts).
+    peopleXY ??= fetchPopulation().then((j) => {
+      const lon = [], lat = [];
+      let x = 0, y = 0;
+      for (let i = 0; i < j.d.length; i += 2) {
+        x += j.d[i];
+        y += j.d[i + 1];
+        const X = x / j.q, Y = y / j.q;
+        if (Y < 18.7 && X > -67.5 && X < -65) continue;
+        lon.push(X);
+        lat.push(Y);
+      }
+      return { lon: Float64Array.from(lon), lat: Float64Array.from(lat), perDot: j.peoplePerDot };
+    });
+    peopleXY.catch(() => { peopleXY = null; });
+    return peopleXY;
+  }
+
+  function insideTest(ring) {
+    let w = Infinity, s = Infinity, e = -Infinity, n = -Infinity;
+    for (const [x, y] of ring) { w = Math.min(w, x); e = Math.max(e, x); s = Math.min(s, y); n = Math.max(n, y); }
+    const len = ring.length;
+    return (x, y) => {
+      if (x < w || x > e || y < s || y > n) return false;
+      let c = false;
+      for (let i = 0, j = len - 1; i < len; j = i++) {
+        const [xi, yi] = ring[i], [xj, yj] = ring[j];
+        if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+      }
+      return c;
+    };
+  }
+  function squareMiles(ring) {
+    const lat0 = (ring.reduce((n, p) => n + p[1], 0) / ring.length) * Math.PI / 180;
+    let a = 0;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      a += (ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1]);
+    }
+    return Math.abs(a / 2) * 69.17 * 69.17 * Math.cos(lat0);
+  }
+  const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+
+  async function areaStats(ring) {
+    const [pts, ppl] = await Promise.all([loadPoints(), loadPeople()]);
+    const inside = insideTest(ring);
+    let dots = 0;
+    for (let i = 0; i < ppl.lon.length; i++) if (inside(ppl.lon[i], ppl.lat[i])) dots++;
+    const pop = dots * ppl.perDot;
+    const usPop = ppl.lon.length * ppl.perDot;
+    let total = 0, usTotal = 0;
+    const rows = state.manifest.chains.map((c) => {
+      const d = pts.get(c.id) || { lon: [], lat: [] };
+      let here = 0;
+      for (let i = 0; i < d.lon.length; i++) if (inside(d.lon[i], d.lat[i])) here++;
+      const nat = d.lon.length;
+      total += here;
+      usTotal += nat;
+      const expected = (nat * pop) / usPop;
+      return { c, here, nat, expected, ratio: expected ? here / expected : 0 };
+    });
+    const sqmi = squareMiles(ring);
+    // Below ~5,000 people a single store swings the rate wildly, so skip the per-person lists.
+    const comparable = pop >= 5000;
+    return {
+      kind: "area", title: "Your area",
+      sub: `${pop ? `About ${compact.format(pop)} people` : "No one lives here"} · ${sqmi >= 10 ? fmt.format(Math.round(sqmi)) : sqmi.toFixed(1)} sq mi`,
+      tiles: [
+        [fmt.format(total), "locations"],
+        [pop ? ((total / pop) * 1e5).toFixed(1) : "–", "per 100k people"],
+        [pop ? ratioText((total / pop) / (usTotal / usPop)) : "–", "the US rate per person"],
+      ],
+      comparable,
+      why: pop ? "Too few people live in this area to compare chains per person. Draw a bigger area to see which chains stand out."
+        : "No one lives in this area, so there's nothing to compare per person.",
+      over: rows.filter((r) => r.here >= minCount(pop) && r.ratio >= 1.25).sort((a, b) => b.ratio - a.ratio).slice(0, 8),
+      missing: rows.filter((r) => r.here === 0 && r.expected >= 2).sort((a, b) => b.expected - a.expected),
+      missingNote: "Chains with none here, though their US rate per person says there should be at least 2.",
+      present: rows.filter((r) => r.here > 0).sort((a, b) => b.here - a.here),
+      foot: "Counts only locations and people in the 50 states and DC. Population is from the 2020 Census, rounded to the nearest 1,000.",
+    };
+  }
+
+  function clearArea() {
+    state.area = null;
+    areaToken++;
+    drawBtn.classList.remove("active");
+  }
+  async function selectArea(ring, { fly = false } = {}) {
+    if (ring && state.stateSel) {
+      state.stateSel = null;
+      $("#state-label").textContent = "State";
+      stateBtn.classList.remove("active");
+    }
+    if (!ring) {
+      clearArea();
+      setCompareOpen(false);
+      writeHash();
+      return;
+    }
+    state.area = ring;
+    const token = ++areaToken;
+    drawBtn.classList.add("active");
+    setCompareOpen(true);
+    writeHash();
+    if (fly) {
+      const xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1]);
+      // After drawing, only zoom out if the shape no longer fits beside the new sidebar.
+      map.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]],
+        { padding: panelPad(), maxZoom: fly === "keep" ? map.getZoom() : 12, duration: 700 });
+    }
+    renderPanel({ title: "Your area", sub: `${fmt.format(Math.round(squareMiles(ring)))} sq mi`, loading: "Counting every location inside…" });
+    try {
+      const S = await areaStats(ring);
+      if (token === areaToken) renderPanel(S);
+    } catch (e) {
+      console.error(e);
+      if (token === areaToken) renderPanel({ title: "Your area", sub: "", loading: "Couldn't load the data for this. Try again." });
+    }
+  }
+
+  function setDrawMode(on) {
+    if (on === drawMode) return;
+    drawMode = on;
+    drawing = null;
+    drawBtn.classList.toggle("on", on);
+    drawBtn.setAttribute("aria-pressed", on);
+    drawBtn.querySelector(".pill-label").textContent = on ? (isPhone() ? "Drag to draw" : "Drag on the map to draw") : "Draw";
+    document.body.classList.toggle("drawing", on);
+    for (const h of [map.dragPan, map.boxZoom, map.doubleClickZoom]) on ? h.disable() : h.enable();
+    setDrawLine(null);
+    map.getCanvas().style.cursor = "";
+    if (on) {
+      tip.hidden = true;
+      if (popup) popup.remove();
+      // Start loading now so the numbers are ready by the time the shape is closed.
+      loadPoints().catch(() => {});
+      loadPeople().catch(() => {});
+    }
+  }
+  function setDrawLine(coords) {
+    try {
+      const data = { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: coords || [] } };
+      if (map.getSource(DRAW)) map.getSource(DRAW).setData(data);
+      else if (coords) {
+        map.addSource(DRAW, { type: "geojson", data });
+        map.addLayer({ id: DRAW, type: "line", source: DRAW,
+          paint: { "line-color": state.theme === "light" ? "#15171c" : "#e8eaf0", "line-width": 2.2, "line-dasharray": [2, 1.5] } });
+      }
+      if (!coords && map.getLayer(DRAW)) { map.removeLayer(DRAW); map.removeSource(DRAW); }
+    } catch (_) {
+      /* style swapping */
+    }
+  }
+  // Douglas-Peucker, in screen pixels.
+  function simplify(pts, tol) {
+    if (pts.length < 3) return pts;
+    const keep = new Uint8Array(pts.length);
+    keep[0] = keep[pts.length - 1] = 1;
+    const stack = [[0, pts.length - 1]];
+    while (stack.length) {
+      const [a, b] = stack.pop();
+      const [ax, ay] = pts[a], [bx, by] = pts[b];
+      const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy) || 1;
+      let max = 0, idx = -1;
+      for (let i = a + 1; i < b; i++) {
+        const d = Math.abs(dy * pts[i][0] - dx * pts[i][1] + bx * ay - by * ax) / L;
+        if (d > max) { max = d; idx = i; }
+      }
+      if (max > tol) { keep[idx] = 1; stack.push([a, idx], [idx, b]); }
+    }
+    return pts.filter((_, i) => keep[i]);
+  }
+  const canvasBox = map.getCanvasContainer();
+  const localPt = (e) => {
+    const r = canvasBox.getBoundingClientRect();
+    return [e.clientX - r.left, e.clientY - r.top];
+  };
+  canvasBox.addEventListener("pointerdown", (e) => {
+    if (!drawMode) return;
+    if (drawing) { drawing = null; setDrawLine(null); return; } // a second finger: let it pinch
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    drawing = { id: e.pointerId, pts: [localPt(e)] };
+    canvasBox.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  canvasBox.addEventListener("pointermove", (e) => {
+    if (!drawing || e.pointerId !== drawing.id) return;
+    const p = localPt(e), last = drawing.pts[drawing.pts.length - 1];
+    if (Math.hypot(p[0] - last[0], p[1] - last[1]) < 3) return;
+    drawing.pts.push(p);
+    setDrawLine([...drawing.pts, drawing.pts[0]].map((q) => map.unproject(q).toArray()));
+  });
+  const endDraw = (e) => {
+    if (!drawing || e.pointerId !== drawing.id) return;
+    const pts = drawing.pts;
+    drawing = null;
+    const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+    if (pts.length < 6 || Math.max(...xs) - Math.min(...xs) + Math.max(...ys) - Math.min(...ys) < 30) {
+      setDrawLine(null); // too small to be a shape: keep drawing
+      return;
+    }
+    // A loop starts and ends in the same place, so simplify its two halves on their own.
+    let far = 0, best = 0;
+    pts.forEach((p, i) => { const d = Math.hypot(p[0] - pts[0][0], p[1] - pts[0][1]); if (d > best) { best = d; far = i; } });
+    const loop = (tol) => [...simplify(pts.slice(0, far + 1), tol).slice(0, -1), ...simplify(pts.slice(far), tol)];
+    let tol = 1.5, simple = loop(tol);
+    while (simple.length > 120) simple = loop((tol *= 1.6));
+    if (simple.length < 3) simple = pts;
+    const ring = simple.map((q) => map.unproject(q).toArray().map((v) => Math.round(v * 1e4) / 1e4));
+    ring.push(ring[0]);
+    drewAt = performance.now();
+    setDrawMode(false);
+    selectArea(ring, { fly: "keep" });
+  };
+  canvasBox.addEventListener("pointerup", endDraw);
+  canvasBox.addEventListener("pointercancel", (e) => {
+    if (drawing && e.pointerId === drawing.id) { drawing = null; setDrawLine(null); }
+  });
+  drawBtn.addEventListener("click", () => setDrawMode(!drawMode));
 
   // ------------------------------------------------------------ detail card
   function bars(entries, max, color) {
@@ -769,7 +1067,7 @@
   };
 
   map.on("mousemove", (e) => {
-    if (isPhone()) return;
+    if (isPhone() || drawMode) return;
     const hits = featuresAt(e.point, 5);
     map.getCanvas().style.cursor = hits.length ? "pointer" : "";
     if (!hits.length) {
@@ -789,6 +1087,7 @@
 
   let popup;
   map.on("click", (e) => {
+    if (drawMode || performance.now() - drewAt < 400) return;
     const hits = featuresAt(e.point, isPhone() ? 12 : 5).slice(0, 8);
     if (!hits.length) return;
     tip.hidden = true;
@@ -827,6 +1126,7 @@
       if (!about.hidden) return setAbout(false);
       if (!filterMenu.hidden) return setFilterMenu(false);
       if (!stateMenu.hidden) return setStateMenu(false);
+      if (drawMode) return setDrawMode(false);
       openDetail(null);
       if (popup) popup.remove();
     }
@@ -866,6 +1166,7 @@
     await setMany(start, true);
     if (initial.pop) setPopulation(true);
     if (initial.state) selectState(initial.state, { fly: !initial.view });
+    else if (initial.area) selectArea(initial.area, { fly: !initial.view });
   }
   boot().catch((e) => {
     console.error(e);
