@@ -10,7 +10,9 @@ Toggle chains on and off to see where each one is, and isn't.
 - Hover a dot for its address, or click it for links to Google Maps and Apple Maps.
 - The stats button on each row opens a card with counts by state and by country.
 - The URL keeps your view and your selected chains, so any view can be shared as a link.
-- Dark and light basemaps, a globe at low zoom, and a layout that works on phones.
+- A **Population** toggle draws one dot per 1,000 people (US, 2020 Census) under the chains, so you can see whether a chain follows people.
+- Each chain's color can be changed from its card. The choice is saved in your browser.
+- Light and dark basemaps, and a layout that works on phones.
 
 It's a static site with no build step and no API keys.
 
@@ -37,6 +39,8 @@ Then point your own domain at it in that same page.
 
 Each chain's card shows which source it came from and how current it is.
 Counts are what the source lists, so they can run slightly behind a chain's official store count.
+
+The population layer comes from the [US Census Bureau's 2020 centers of population](https://www.census.gov/geographies/reference-files/time-series/geo/centers-population.html) by block group. Rebuild it with `python3 scripts/build_population.py`.
 
 Locations are tagged with a country and US state by point-in-polygon against
 [Natural Earth](https://www.naturalearthdata.com) (via `world-atlas`) and US Census (via `us-atlas`) boundaries.

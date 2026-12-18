@@ -46,6 +46,8 @@
     colors: store.get("ffb-colors", {}), // id -> color chosen by the visitor
     detail: null,
     hoverChain: null,
+    pop: false, // population baseline on?
+    popData: null,
   };
 
   // ------------------------------------------------------------ URL hash
@@ -58,6 +60,7 @@
       if ([z, lat, lon].every(Number.isFinite)) out.view = { zoom: z, center: [lon, lat] };
     }
     if (p.has("on")) out.on = p.get("on").split(",").filter(Boolean);
+    out.pop = p.get("pop") === "1";
     return out;
   }
   let hashTimer;
@@ -66,7 +69,7 @@
     hashTimer = setTimeout(() => {
       const c = map.getCenter();
       const view = `${map.getZoom().toFixed(2)}/${c.lat.toFixed(2)}/${c.lng.toFixed(2)}`;
-      history.replaceState(null, "", `#view=${view}&on=${state.on.join(",")}`);
+      history.replaceState(null, "", `#view=${view}&on=${state.on.join(",")}${state.pop ? "&pop=1" : ""}`);
     }, 250);
   }
 
@@ -116,16 +119,80 @@
   }
 
   map.on("style.load", () => {
-    try { map.setProjection({ type: "globe" }); } catch (_) { /* older engines: stay flat */ }
     // Quiet the basemap labels so the dots carry the map.
     for (const l of map.getStyle().layers) {
       if (l.type === "symbol") {
         try { map.setPaintProperty(l.id, "text-opacity", 0.55); map.setPaintProperty(l.id, "icon-opacity", 0.4); } catch (_) {}
       }
     }
+    if (state.pop && state.popData) addPopLayer();
     for (const id of state.on) if (state.data.has(id)) addLayer(id);
     applyHighlight();
   });
+
+  // ------------------------------------------------------------ population baseline
+  // US Census 2020, one dot per 1,000 people, drawn under every chain.
+  const POP = "population";
+  function addPopLayer() {
+    try {
+      if (!map.getSource(POP)) map.addSource(POP, { type: "geojson", data: state.popData, maxzoom: 12 });
+      if (map.getLayer(POP)) return;
+      const firstChain = state.on.map(layerId).find((l) => map.getLayer(l));
+      const light = state.theme === "light";
+      map.addLayer({
+        id: POP,
+        type: "circle",
+        source: POP,
+        paint: {
+          "circle-color": light ? "#000000" : "#ffffff",
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 0.7, 4, 0.8, 6, 0.95, 9, 1.4, 12, 2, 15, 2.8],
+          "circle-opacity": light
+            ? ["interpolate", ["linear"], ["zoom"], 2, 0.52, 6, 0.5, 10, 0.55]
+            : ["interpolate", ["linear"], ["zoom"], 2, 0.42, 6, 0.42, 10, 0.5],
+          "circle-pitch-alignment": "map",
+        },
+      }, firstChain);
+    } catch (e) {
+      /* style not ready; style.load adds it */
+    }
+  }
+  async function loadPopulation() {
+    if (state.popData) return state.popData;
+    const r = await fetch("data/population.json");
+    if (!r.ok) throw new Error(`population: HTTP ${r.status}`);
+    const j = await r.json();
+    const features = new Array(j.d.length / 2);
+    let x = 0, y = 0;
+    for (let i = 0, k = 0; i < j.d.length; i += 2, k++) {
+      x += j.d[i];
+      y += j.d[i + 1];
+      features[k] = { type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [x / j.q, y / j.q] } };
+    }
+    state.popMeta = { perDot: j.peoplePerDot, people: j.people };
+    state.popData = { type: "FeatureCollection", features };
+    return state.popData;
+  }
+  async function setPopulation(on) {
+    state.pop = on;
+    const btn = $("#pop-btn");
+    btn.classList.toggle("on", on);
+    btn.setAttribute("aria-pressed", on);
+    if (on) {
+      btn.classList.add("loading");
+      try {
+        await loadPopulation();
+      } catch (e) {
+        console.error(e);
+        state.pop = false;
+        btn.classList.remove("on");
+      }
+      btn.classList.remove("loading");
+      if (state.pop) addPopLayer();
+    } else if (map.getLayer(POP)) {
+      map.removeLayer(POP);
+    }
+    writeHash();
+  }
 
   const layerId = (id) => `chain-${id}`;
   function addLayer(id) {
@@ -505,6 +572,7 @@
   });
 
   // ------------------------------------------------------------ buttons
+  $("#pop-btn").addEventListener("click", () => setPopulation(!state.pop));
   $("#theme-btn").addEventListener("click", () => {
     state.theme = state.theme === "dark" ? "light" : "dark";
     store.set("ffb-theme", state.theme);
@@ -553,6 +621,7 @@
     const start = (initial.on || DEFAULT_ON).filter((id) => state.chains.has(id));
     updateStatus();
     await setMany(start, true);
+    if (initial.pop) setPopulation(true);
   }
   boot().catch((e) => {
     console.error(e);

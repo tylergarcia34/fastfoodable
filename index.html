@@ -53,6 +53,13 @@
 
   <div id="status" class="status"></div>
 
+  <button id="pop-btn" class="pop-btn" aria-pressed="false" title="Show where people live, for comparison: US Census 2020, one dot per 1,000 people">
+    <span class="pop-icon" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+    <span class="pop-label">Population</span>
+    <span class="pop-note">1 dot = 1,000 people</span>
+    <span class="switch" aria-hidden="true"></span>
+  </button>
+
   <div class="map-buttons">
     <button id="theme-btn" title="Switch to dark map" aria-label="Switch light and dark map">
       <svg class="i-moon" viewBox="0 0 20 20" aria-hidden="true"><path d="M15.5 12.5A6.5 6.5 0 0 1 7.5 4.5a6.5 6.5 0 1 0 8 8z"/></svg>
@@ -72,6 +79,7 @@
       <h3>Where the locations come from</h3>
       <p><a href="https://www.alltheplaces.xyz" target="_blank" rel="noopener">All the Places</a> is an open-source project that visits each chain's official store locator every week and saves every store it lists. Most chains here come from it. Its scrapers sometimes break for a week, so each one is taken from its most recent complete run.</p>
       <p>Where All the Places had little or nothing for a chain, the locations come from <a href="https://www.openstreetmap.org" target="_blank" rel="noopener">OpenStreetMap</a>, the volunteer-made world map, through its <a href="https://overpass-api.de" target="_blank" rel="noopener">Overpass API</a>. That's <span data-fill="osm">a few chains</span>. OpenStreetMap is only as complete as its volunteers have made it, so those chains can be missing stores.</p>
+      <p>The population toggle draws one black dot for every 1,000 people in the US, from the <a href="https://www.census.gov/geographies/reference-files/time-series/geo/centers-population.html" target="_blank" rel="noopener">2020 Census</a> centers of population for each block group (neighborhood-sized areas of about 600 to 3,000 people). Turn it on to see whether a chain follows people or prefers certain places. It covers the US and Puerto Rico only.</p>
       <p>Each location is matched to its country and US state using <a href="https://www.naturalearthdata.com" target="_blank" rel="noopener">Natural Earth</a> and US Census boundaries. Every chain's card (the chart button next to its name) shows its source and date.</p>
 
       <h3>How it's drawn</h3>

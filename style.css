@@ -257,3 +257,36 @@ body.light #theme-btn .i-sun, body:not(.light) #theme-btn .i-moon { display: non
   position: absolute; top: 14px; right: 14px; border: 0; background: none; color: var(--muted); font-size: 22px; line-height: 1; padding: 2px 6px;
 }
 .about-card .close:hover { color: var(--text); }
+
+/* ---------------------------------------------------------------- population toggle */
+.pop-btn {
+  position: fixed; top: 12px; left: calc(50% + 160px); transform: translateX(-50%); z-index: 2;
+  display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px 0 12px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--panel); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  box-shadow: var(--shadow); color: var(--muted); font-size: 13px; font-weight: 550; white-space: nowrap;
+}
+.pop-btn:hover, .pop-btn.on { color: var(--text); }
+.pop-icon { position: relative; width: 14px; height: 14px; }
+.pop-icon i { position: absolute; width: 3px; height: 3px; border-radius: 50%; background: currentColor; }
+.pop-icon i:nth-child(1) { left: 1px; top: 2px; }
+.pop-icon i:nth-child(2) { left: 7px; top: 0; }
+.pop-icon i:nth-child(3) { left: 4px; top: 6px; }
+.pop-icon i:nth-child(4) { left: 10px; top: 7px; }
+.pop-icon i:nth-child(5) { left: 2px; top: 11px; }
+.pop-note { display: none; color: var(--faint); font-weight: 400; font-size: 12px; }
+.pop-btn.on .pop-note { display: inline; }
+.switch {
+  position: relative; width: 28px; height: 16px; border-radius: 999px; background: var(--line-strong); transition: background 0.15s;
+}
+.switch::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); transition: transform 0.15s;
+}
+.pop-btn.on .switch { background: var(--text); }
+.pop-btn.on .switch::after { transform: translateX(12px); background: var(--panel-solid); }
+.pop-btn.loading .switch { animation: pulse 0.8s ease-in-out infinite alternate; }
+
+@media (max-width: 720px) {
+  .pop-btn { top: 56px; left: 12px; transform: none; height: 32px; font-size: 12px; }
+  .pop-btn .pop-note { display: none !important; }
+}
