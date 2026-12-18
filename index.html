@@ -29,19 +29,33 @@
       </div>
       <div class="row-actions">
         <div class="seg" role="group" aria-label="Sort chains">
-          <button data-sort="count" class="on" title="Ranked by number of US locations">Size</button>
+          <button data-sort="count" class="on" title="Ranked by number of US locations">Quantity</button>
           <button data-sort="name">A–Z</button>
-        </div>
-        <div class="filter">
-          <button id="filter-btn" class="filter-btn" aria-haspopup="menu" aria-expanded="false">
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M4.5 8h7M6.5 12h3"/></svg>
-            <span id="filter-label">Filter</span>
-          </button>
-          <div id="filter-menu" class="filter-menu" role="menu" hidden></div>
         </div>
         <div class="bulk">
           <button id="all-on" title="Turn on every chain in the list">All</button>
           <button id="all-off" title="Turn every chain off">Clear</button>
+        </div>
+      </div>
+      <div class="row-filters">
+        <div class="dd">
+          <button id="filter-btn" class="dd-btn" aria-haspopup="menu" aria-expanded="false" title="Show one type of chain">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M4.5 8h7M6.5 12h3"/></svg>
+            <span id="filter-label">Type</span>
+            <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5"/></svg>
+          </button>
+          <div id="filter-menu" class="dd-menu" role="menu" hidden></div>
+        </div>
+        <div class="dd">
+          <button id="state-btn" class="dd-btn" aria-haspopup="menu" aria-expanded="false" title="Look at one state">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 14s4.5-4.2 4.5-7.5a4.5 4.5 0 0 0-9 0C3.5 9.8 8 14 8 14z"/><circle cx="8" cy="6.5" r="1.6"/></svg>
+            <span id="state-label">State</span>
+            <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5"/></svg>
+          </button>
+          <div id="state-menu" class="dd-menu state-menu" role="menu" hidden>
+            <input id="state-search" type="search" placeholder="Find a state" autocomplete="off" spellcheck="false">
+            <div id="state-options" class="state-options"></div>
+          </div>
         </div>
       </div>
     </div>
@@ -54,6 +68,8 @@
       · <span id="built"></span>
     </footer>
   </aside>
+
+  <aside id="state-panel" class="state-panel" hidden aria-live="polite"></aside>
 
   <section id="detail" class="detail" hidden aria-live="polite"></section>
 
@@ -86,6 +102,7 @@
       <p><a href="https://www.alltheplaces.xyz" target="_blank" rel="noopener">All the Places</a> is an open-source project that visits each chain's official store locator every week and saves every store it lists. Most chains here come from it. Its scrapers sometimes break for a week, so each one is taken from its most recent complete run.</p>
       <p>Where All the Places had little or nothing for a chain, the locations come from <a href="https://www.openstreetmap.org" target="_blank" rel="noopener">OpenStreetMap</a>, the volunteer-made world map, through its <a href="https://overpass-api.de" target="_blank" rel="noopener">Overpass API</a>. That's <span data-fill="osm">a few chains</span>. OpenStreetMap is only as complete as its volunteers have made it, so those chains can be missing stores.</p>
       <p>The population toggle draws one black dot for every 1,000 people in the US, from the <a href="https://www.census.gov/geographies/reference-files/time-series/geo/centers-population.html" target="_blank" rel="noopener">2020 Census</a> centers of population for each block group (neighborhood-sized areas of about 600 to 3,000 people). Turn it on to see whether a chain follows people or prefers certain places. It covers the US and Puerto Rico only.</p>
+      <p>The State menu compares a state with the whole country. "Over-represented" chains have at least 1.25 times as many locations per person there as they do across the US (with a minimum count, so a chain with two stores can't top the list). "Missing" lists the biggest chains with no locations in that state at all. State populations are from the 2020 Census.</p>
       <p>Each location is matched to its country and US state using <a href="https://www.naturalearthdata.com" target="_blank" rel="noopener">Natural Earth</a> and US Census boundaries. Every chain's card (the chart button next to its name) shows its source and date.</p>
 
       <h3>How it's drawn</h3>

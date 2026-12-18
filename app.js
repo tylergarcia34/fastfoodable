@@ -49,6 +49,8 @@
     expanded: store.get("ffb-expanded", false), // show ranks 51-100
     filter: null, // group id, or null for every type
     rank: new Map(), // id -> rank by US locations
+    states: null, // abbr -> {abbr, name, pop, bbox, geometry}
+    stateSel: null, // selected state abbr
     pop: false, // population baseline on?
     popData: null,
   };
@@ -64,6 +66,7 @@
     }
     if (p.has("on")) out.on = p.get("on").split(",").filter(Boolean);
     out.pop = p.get("pop") === "1";
+    if (p.get("state")) out.state = p.get("state").toUpperCase();
     return out;
   }
   let hashTimer;
@@ -72,7 +75,7 @@
     hashTimer = setTimeout(() => {
       const c = map.getCenter();
       const view = `${map.getZoom().toFixed(2)}/${c.lat.toFixed(2)}/${c.lng.toFixed(2)}`;
-      history.replaceState(null, "", `#view=${view}&on=${state.on.join(",")}${state.pop ? "&pop=1" : ""}`);
+      history.replaceState(null, "", `#view=${view}&on=${state.on.join(",")}${state.pop ? "&pop=1" : ""}${state.stateSel ? `&state=${state.stateSel}` : ""}`);
     }, 250);
   }
 
@@ -99,7 +102,9 @@
   map.touchZoomRotate.disableRotation();
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
 
-  const panelPad = () => (isPhone() ? { top: 60, bottom: 110, left: 20, right: 20 } : { top: 40, bottom: 60, left: 40, right: 70 });
+  const panelPad = () => (isPhone()
+    ? { top: 100, bottom: state.stateSel ? Math.round(innerHeight * 0.58) : 110, left: 20, right: 20 }
+    : { top: 64, bottom: 60, left: 40, right: 70 });
   function fitUS(animate = true) {
     map.fitBounds(US_BOUNDS, { padding: panelPad(), animate, duration: 900 });
   }
@@ -128,6 +133,7 @@
         try { map.setPaintProperty(l.id, "text-opacity", 0.55); map.setPaintProperty(l.id, "icon-opacity", 0.4); } catch (_) {}
       }
     }
+    if (state.stateSel) addStateLayers();
     if (state.pop && state.popData) addPopLayer();
     for (const id of state.on) if (state.data.has(id)) addLayer(id);
     applyHighlight();
@@ -140,7 +146,7 @@
     try {
       if (!map.getSource(POP)) map.addSource(POP, { type: "geojson", data: state.popData, maxzoom: 12 });
       if (map.getLayer(POP)) return;
-      const firstChain = state.on.map(layerId).find((l) => map.getLayer(l));
+      const firstChain = [...state.on.map(layerId), MASK].find((l) => map.getLayer(l));
       const light = state.theme === "light";
       map.addLayer({
         id: POP,
@@ -198,6 +204,7 @@
   }
 
   const layerId = (id) => `chain-${id}`;
+  const SEL = "state-sel", MASK = "state-mask";
   function addLayer(id) {
     const d = state.data.get(id);
     if (!d) return;
@@ -226,7 +233,7 @@
         "circle-stroke-opacity": 0.92,
         "circle-pitch-alignment": "map",
       },
-    });
+    }, map.getLayer(MASK) ? MASK : undefined);
   }
   function removeLayer(id) {
     if (map.getLayer(layerId(id))) map.removeLayer(layerId(id));
@@ -342,6 +349,7 @@
     row.classList.toggle("loading", state.loading.has(id));
     row.classList.toggle("detail-open", state.detail === id);
     row.querySelector(".toggle").setAttribute("aria-pressed", state.on.includes(id));
+    for (const r of document.querySelectorAll(`#state-panel .sp-row[data-id="${id}"]`)) r.classList.toggle("on", state.on.includes(id));
   }
 
   const norm = (s) => s.toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, "");
@@ -382,7 +390,7 @@
   const filterMenu = $("#filter-menu");
   function renderFilter() {
     const groups = state.manifest.groups;
-    const label = state.filter ? groups.find((g) => g.id === state.filter).name : "Filter";
+    const label = state.filter ? groups.find((g) => g.id === state.filter).name : "Type";
     $("#filter-label").textContent = label;
     filterBtn.classList.toggle("active", !!state.filter);
     const count = (gid) => state.manifest.chains.filter((c) => !gid || c.group === gid).length;
@@ -393,6 +401,7 @@
   function setFilterMenu(open) {
     filterMenu.hidden = !open;
     filterBtn.setAttribute("aria-expanded", open);
+    if (open) setStateMenu(false);
   }
   filterBtn.addEventListener("click", (e) => {
     e.stopPropagation();
@@ -407,7 +416,8 @@
     renderList();
   });
   document.addEventListener("click", (e) => {
-    if (!filterMenu.hidden && !e.target.closest(".filter")) setFilterMenu(false);
+    if (!filterMenu.hidden && !e.target.closest("#filter-btn, #filter-menu")) setFilterMenu(false);
+    if (!stateMenu.hidden && !e.target.closest("#state-btn, #state-menu")) setStateMenu(false);
   });
 
   $("#search").addEventListener("input", (e) => {
@@ -430,6 +440,196 @@
   $("#all-on").addEventListener("click", () => setMany(visibleChains().map((c) => c.id), true));
   $("#all-off").addEventListener("click", () => setMany([...state.on], false));
   $("#panel-handle").addEventListener("click", () => $("#panel").classList.toggle("collapsed"));
+
+  // ------------------------------------------------------------ state view
+  // Pick a state: zoom to it, dim everything else, and open a second sidebar that compares
+  // each chain's locations per person there with its rate across the whole US.
+  const stateBtn = $("#state-btn");
+  const stateMenu = $("#state-menu");
+
+  async function loadStates() {
+    if (state.states) return state.states;
+    const r = await fetch("data/states.json");
+    if (!r.ok) throw new Error(`states: HTTP ${r.status}`);
+    state.states = new Map((await r.json()).states.map((st) => [st.abbr, st]));
+    return state.states;
+  }
+  const stateTotal = (ab) => state.manifest.chains.reduce((n, c) => n + (c.byState[ab] || 0), 0);
+
+  function setStateMenu(open) {
+    stateMenu.hidden = !open;
+    stateBtn.setAttribute("aria-expanded", open);
+    if (open) {
+      setFilterMenu(false);
+      renderStateOptions();
+      const input = $("#state-search");
+      input.value = "";
+      renderStateOptions();
+      if (!isPhone()) input.focus();
+    }
+  }
+  function renderStateOptions() {
+    const q = norm($("#state-search").value);
+    const items = [{ abbr: "", name: "All states" }, ...state.states.values()]
+      .filter((st) => !q || !st.abbr || norm(st.name).includes(q) || norm(st.abbr) === q);
+    $("#state-options").innerHTML = items.map((st) =>
+      `<button role="menuitemradio" aria-checked="${(state.stateSel || "") === st.abbr}" data-st="${st.abbr}">
+        <span>${esc(st.name)}</span>${st.abbr ? `<span class="n">${st.abbr}</span>` : ""}</button>`).join("");
+  }
+  stateBtn.addEventListener("click", async (e) => {
+    e.stopPropagation();
+    if (!state.states) {
+      stateBtn.classList.add("loading");
+      try { await loadStates(); } finally { stateBtn.classList.remove("loading"); }
+    }
+    setStateMenu(stateMenu.hidden);
+  });
+  $("#state-search").addEventListener("input", renderStateOptions);
+  $("#state-search").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      const first = $("#state-options").querySelector("button[data-st]:not([data-st=''])");
+      if (first) { selectState(first.dataset.st); setStateMenu(false); }
+    }
+  });
+  $("#state-options").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-st]");
+    if (!b) return;
+    setStateMenu(false);
+    selectState(b.dataset.st || null);
+  });
+
+  function maskFor(st) {
+    // The whole world with the state cut out of it.
+    const polys = st.geometry.type === "Polygon" ? [st.geometry.coordinates] : st.geometry.coordinates;
+    const world = [[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]];
+    return { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [world, ...polys.map((p) => p[0])] } };
+  }
+  function addStateLayers() {
+    const st = state.states && state.states.get(state.stateSel);
+    if (!st) return;
+    try {
+      // The mask sits on top of everything, so dots outside the state fade back too.
+      const light = state.theme === "light";
+      const feat = { type: "Feature", properties: {}, geometry: st.geometry };
+      if (map.getSource(SEL)) map.getSource(SEL).setData(feat);
+      else map.addSource(SEL, { type: "geojson", data: feat });
+      if (map.getSource(MASK)) map.getSource(MASK).setData(maskFor(st));
+      else map.addSource(MASK, { type: "geojson", data: maskFor(st) });
+      if (!map.getLayer(MASK)) map.addLayer({ id: MASK, type: "fill", source: MASK,
+        paint: { "fill-color": light ? "#f4f5f7" : "#05070b", "fill-opacity": light ? 0.62 : 0.58 } });
+      if (!map.getLayer(SEL)) map.addLayer({ id: SEL, type: "line", source: SEL,
+        paint: { "line-color": light ? "#15171c" : "#e8eaf0", "line-width": 1.6, "line-opacity": 0.85 } });
+    } catch (e) {
+      /* style not ready; style.load adds them */
+    }
+  }
+  function removeStateLayers() {
+    for (const id of [SEL, MASK]) {
+      if (map.getLayer(id)) map.removeLayer(id);
+      if (map.getSource(id)) map.removeSource(id);
+    }
+  }
+
+  async function selectState(ab, { fly = true } = {}) {
+    if (ab) await loadStates();
+    if (ab && !state.states.has(ab)) ab = null;
+    state.stateSel = ab;
+    const st = ab && state.states.get(ab);
+    $("#state-label").textContent = st ? st.name : "State";
+    stateBtn.classList.toggle("active", !!st);
+    document.body.classList.toggle("state-open", !!st);
+    map.resize();
+    if (st) {
+      addStateLayers();
+      renderStatePanel();
+      if (fly) {
+        const [w, s2, e, n] = st.bbox;
+        map.fitBounds([[w, s2], [e, n]], { padding: panelPad(), maxZoom: 9, duration: 900 });
+      }
+    } else {
+      removeStateLayers();
+      $("#state-panel").hidden = true;
+    }
+    writeHash();
+  }
+
+  function statsFor(ab) {
+    const st = state.states.get(ab);
+    const usPop = [...state.states.values()].reduce((n, x) => n + x.pop, 0);
+    const rows = state.manifest.chains.map((c) => {
+      const here = c.byState[ab] || 0;
+      const nat = Object.entries(c.byState).reduce((n, [k, v]) => n + (state.states.has(k) ? v : 0), 0);
+      const ratio = nat ? (here / st.pop) / (nat / usPop) : 0;
+      return { c, here, nat, ratio };
+    });
+    // Enough locations to mean something: at least 3, more in big states.
+    const minHere = Math.max(3, Math.round(st.pop / 2e6));
+    const over = rows.filter((r) => r.here >= minHere && r.ratio >= 1.25).sort((a, b) => b.ratio - a.ratio).slice(0, 8);
+    const missing = rows.filter((r) => r.here === 0).sort((a, b) => b.nat - a.nat);
+    const present = rows.filter((r) => r.here > 0).sort((a, b) => b.here - a.here);
+    const totals = [...state.states.keys()].map((k) => [k, stateTotal(k) / state.states.get(k).pop]).sort((a, b) => b[1] - a[1]);
+    const total = stateTotal(ab);
+    return { st, over, missing, present, total, per100k: (total / st.pop) * 1e5, densityRank: totals.findIndex(([k]) => k === ab) + 1 };
+  }
+
+  function spRow(r, right, title) {
+    return `<button class="sp-row${state.on.includes(r.c.id) ? " on" : ""}" data-id="${r.c.id}" style="--c:${colorOf(r.c.id)}" title="${esc(title)}">
+      <span class="dot"></span><span class="name">${esc(r.c.name)}</span>${right}</button>`;
+  }
+  function renderStatePanel() {
+    const box = $("#state-panel");
+    const S = statsFor(state.stateSel);
+    const ord = (n) => n + ([, "st", "nd", "rd"][(n % 100 >> 3) ^ 1 && n % 10] || "th");
+    const missShown = S.missing.slice(0, 10);
+    box.innerHTML = `
+      <div class="sp-head">
+        <div><h2>${esc(S.st.name)}</h2><p>${fmt.format(S.st.pop)} people · 2020 Census</p></div>
+        <button class="close" aria-label="Close state view">×</button>
+      </div>
+      <div class="stats">
+        <div class="stat"><b>${fmt.format(S.total)}</b><span>locations</span></div>
+        <div class="stat"><b>${S.per100k.toFixed(1)}</b><span>per 100k people</span></div>
+        <div class="stat"><b>${ord(S.densityRank)}</b><span>of ${state.states.size} for density</span></div>
+      </div>
+
+      <h3>Over-represented here</h3>
+      <p class="sp-note">More locations per person than across the US as a whole.</p>
+      ${S.over.length ? `<div class="sp-list">${S.over.map((r) => spRow(r,
+        `<span class="badge">${r.ratio >= 10 ? Math.round(r.ratio) : r.ratio.toFixed(1)}×</span><span class="count">${fmt.format(r.here)}</span>`,
+        `${r.c.name}: ${fmt.format(r.here)} here, ${r.ratio.toFixed(1)}× the US rate per person`)).join("")}</div>
+        <button class="sp-action" data-act="map-over">Show only these on the map</button>`
+        : `<p class="sp-empty">No chain stands out here: every chain is close to its national rate.</p>`}
+
+      <h3>Missing here</h3>
+      <p class="sp-note">The biggest chains with no locations in ${esc(S.st.name)}.</p>
+      ${missShown.length ? `<div class="sp-list">${missShown.map((r) => spRow(r,
+        `<span class="count">#${state.rank.get(r.c.id)} US</span>`,
+        `${r.c.name}: none here, ${fmt.format(r.nat)} elsewhere in the US. Turn it on to see the nearest.`)).join("")}</div>
+        ${S.missing.length > missShown.length ? `<p class="sp-note">…and ${S.missing.length - missShown.length} more of the 100.</p>` : ""}`
+        : `<p class="sp-empty">All 100 chains have at least one location here.</p>`}
+
+      <h3>Every chain here <span class="h-n">${S.present.length}</span></h3>
+      <div class="sp-list">${S.present.map((r) => spRow(r,
+        `<span class="count">${fmt.format(r.here)}</span>`,
+        `${r.c.name}: ${fmt.format(r.here)} locations here`)).join("")}</div>`;
+    box.hidden = false;
+    box.scrollTop = 0;
+    box.querySelector(".close").addEventListener("click", () => selectState(null));
+    box.querySelector('[data-act="map-over"]')?.addEventListener("click", () => {
+      const ids = S.over.map((r) => r.c.id);
+      setMany(state.on.filter((id) => !ids.includes(id)), false);
+      setMany(ids, true);
+    });
+    for (const b of box.querySelectorAll(".sp-row")) {
+      const id = b.dataset.id;
+      b.addEventListener("click", (e) => {
+        if (e.shiftKey || e.altKey) solo(id);
+        else setOn(id, !state.on.includes(id));
+      });
+      b.addEventListener("mouseenter", () => { state.hoverChain = id; applyHighlight(); });
+      b.addEventListener("mouseleave", () => { state.hoverChain = null; applyHighlight(); });
+    }
+  }
 
   // ------------------------------------------------------------ detail card
   function bars(entries, max, color) {
@@ -492,6 +692,7 @@
     rows.get(id)?.style.setProperty("--c", colorOf(id));
     if (map.getLayer(layerId(id))) map.setPaintProperty(layerId(id), "circle-color", colorOf(id));
     if (state.detail === id) openDetail(id);
+    for (const r of document.querySelectorAll(`#state-panel .sp-row[data-id="${id}"]`)) r.style.setProperty("--c", colorOf(id));
   }
   // Fit to where most of a chain is (1st–99th percentile), so a few far-flung stores don't zoom out to the world.
   function fitChain(id) {
@@ -625,6 +826,7 @@
     if (e.key === "Escape") {
       if (!about.hidden) return setAbout(false);
       if (!filterMenu.hidden) return setFilterMenu(false);
+      if (!stateMenu.hidden) return setStateMenu(false);
       openDetail(null);
       if (popup) popup.remove();
     }
@@ -663,6 +865,7 @@
     updateStatus();
     await setMany(start, true);
     if (initial.pop) setPopulation(true);
+    if (initial.state) selectState(initial.state, { fly: !initial.view });
   }
   boot().catch((e) => {
     console.error(e);
